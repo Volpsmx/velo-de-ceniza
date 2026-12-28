@@ -1,0 +1,722 @@
+{
+ "musica_menu": {
+  "archivo": "musica_menu.ogg",
+  "categoria": "musica",
+  "loop": true,
+  "canales": 2,
+  "bytes": 566087,
+  "duracion_s": 48.0,
+  "pico_dbfs": -1.7,
+  "rms_dbfs": -10.64
+ },
+ "musica_exploracion": {
+  "archivo": "musica_exploracion.ogg",
+  "categoria": "musica",
+  "loop": true,
+  "canales": 2,
+  "bytes": 584352,
+  "duracion_s": 48.0,
+  "pico_dbfs": -1.76,
+  "rms_dbfs": -10.38
+ },
+ "musica_combate": {
+  "archivo": "musica_combate.ogg",
+  "categoria": "musica",
+  "loop": true,
+  "canales": 2,
+  "bytes": 573597,
+  "duracion_s": 32.0,
+  "pico_dbfs": -1.68,
+  "rms_dbfs": -10.52
+ },
+ "musica_jefe": {
+  "archivo": "musica_jefe.ogg",
+  "categoria": "musica",
+  "loop": true,
+  "canales": 2,
+  "bytes": 497780,
+  "duracion_s": 27.429,
+  "pico_dbfs": -3.65,
+  "rms_dbfs": -10.12
+ },
+ "musica_victoria": {
+  "archivo": "musica_victoria.ogg",
+  "categoria": "musica",
+  "loop": true,
+  "canales": 2,
+  "bytes": 294736,
+  "duracion_s": 24.0,
+  "pico_dbfs": -1.46,
+  "rms_dbfs": -10.21
+ },
+ "musica_derrota": {
+  "archivo": "musica_derrota.ogg",
+  "categoria": "musica",
+  "loop": true,
+  "canales": 2,
+  "bytes": 261072,
+  "duracion_s": 24.0,
+  "pico_dbfs": -1.77,
+  "rms_dbfs": -9.4
+ },
+ "ambiente_viento_ceniza": {
+  "archivo": "ambiente_viento_ceniza.ogg",
+  "categoria": "ambiente",
+  "loop": true,
+  "canales": 2,
+  "bytes": 423270,
+  "duracion_s": 30.0,
+  "pico_dbfs": -6.24,
+  "rms_dbfs": -22.62
+ },
+ "ambiente_catedral": {
+  "archivo": "ambiente_catedral.ogg",
+  "categoria": "ambiente",
+  "loop": true,
+  "canales": 2,
+  "bytes": 260657,
+  "duracion_s": 30.0,
+  "pico_dbfs": -6.0,
+  "rms_dbfs": -18.98
+ },
+ "ambiente_galerias": {
+  "archivo": "ambiente_galerias.ogg",
+  "categoria": "ambiente",
+  "loop": true,
+  "canales": 2,
+  "bytes": 311975,
+  "duracion_s": 30.0,
+  "pico_dbfs": -5.97,
+  "rms_dbfs": -18.88
+ },
+ "ambiente_coro_ahogado": {
+  "archivo": "ambiente_coro_ahogado.ogg",
+  "categoria": "ambiente",
+  "loop": true,
+  "canales": 2,
+  "bytes": 270847,
+  "duracion_s": 30.0,
+  "pico_dbfs": -6.24,
+  "rms_dbfs": -22.03
+ },
+ "ambiente_corona": {
+  "archivo": "ambiente_corona.ogg",
+  "categoria": "ambiente",
+  "loop": true,
+  "canales": 2,
+  "bytes": 402800,
+  "duracion_s": 30.0,
+  "pico_dbfs": -6.7,
+  "rms_dbfs": -21.16
+ },
+ "disparo_daga": {
+  "archivo": "disparo_daga.ogg",
+  "categoria": "sfx",
+  "loop": false,
+  "canales": 1,
+  "bytes": 6824,
+  "duracion_s": 0.341,
+  "pico_dbfs": -3.68,
+  "rms_dbfs": -19.28
+ },
+ "disparo_escopeta": {
+  "archivo": "disparo_escopeta.ogg",
+  "categoria": "sfx",
+  "loop": false,
+  "canales": 1,
+  "bytes": 12553,
+  "duracion_s": 1.1,
+  "pico_dbfs": -2.07,
+  "rms_dbfs": -11.42
+ },
+ "disparo_ballesta": {
+  "archivo": "disparo_ballesta.ogg",
+  "categoria": "sfx",
+  "loop": false,
+  "canales": 1,
+  "bytes": 7679,
+  "duracion_s": 0.547,
+  "pico_dbfs": -2.55,
+  "rms_dbfs": -20.66
+ },
+ "disparo_cetro": {
+  "archivo": "disparo_cetro.ogg",
+  "categoria": "sfx",
+  "loop": false,
+  "canales": 1,
+  "bytes": 11135,
+  "duracion_s": 0.85,
+  "pico_dbfs": -2.94,
+  "rms_dbfs": -17.47
+ },
+ "incensario_loop": {
+  "archivo": "incensario_loop.ogg",
+  "categoria": "sfx",
+  "loop": true,
+  "canales": 1,
+  "bytes": 25747,
+  "duracion_s": 2.4,
+  "pico_dbfs": -2.6,
+  "rms_dbfs": -16.37
+ },
+ "disparo_canon": {
+  "archivo": "disparo_canon.ogg",
+  "categoria": "sfx",
+  "loop": false,
+  "canales": 1,
+  "bytes": 15542,
+  "duracion_s": 1.8,
+  "pico_dbfs": -2.12,
+  "rms_dbfs": -7.07
+ },
+ "recarga": {
+  "archivo": "recarga.ogg",
+  "categoria": "sfx",
+  "loop": false,
+  "canales": 1,
+  "bytes": 8686,
+  "duracion_s": 0.897,
+  "pico_dbfs": -4.05,
+  "rms_dbfs": -23.49
+ },
+ "cambio_arma": {
+  "archivo": "cambio_arma.ogg",
+  "categoria": "sfx",
+  "loop": false,
+  "canales": 1,
+  "bytes": 7522,
+  "duracion_s": 0.417,
+  "pico_dbfs": -4.62,
+  "rms_dbfs": -18.61
+ },
+ "sin_municion": {
+  "archivo": "sin_municion.ogg",
+  "categoria": "sfx",
+  "loop": false,
+  "canales": 1,
+  "bytes": 5187,
+  "duracion_s": 0.202,
+  "pico_dbfs": -6.21,
+  "rms_dbfs": -24.22
+ },
+ "impacto_pared": {
+  "archivo": "impacto_pared.ogg",
+  "categoria": "sfx",
+  "loop": false,
+  "canales": 1,
+  "bytes": 7982,
+  "duracion_s": 0.497,
+  "pico_dbfs": -3.71,
+  "rms_dbfs": -23.4
+ },
+ "impacto_enemigo": {
+  "archivo": "impacto_enemigo.ogg",
+  "categoria": "sfx",
+  "loop": false,
+  "canales": 1,
+  "bytes": 6132,
+  "duracion_s": 0.417,
+  "pico_dbfs": -2.92,
+  "rms_dbfs": -19.07
+ },
+ "impacto_aire": {
+  "archivo": "impacto_aire.ogg",
+  "categoria": "sfx",
+  "loop": false,
+  "canales": 1,
+  "bytes": 6559,
+  "duracion_s": 0.297,
+  "pico_dbfs": -11.05,
+  "rms_dbfs": -26.9
+ },
+ "explosion": {
+  "archivo": "explosion.ogg",
+  "categoria": "sfx",
+  "loop": false,
+  "canales": 1,
+  "bytes": 17509,
+  "duracion_s": 1.9,
+  "pico_dbfs": -2.4,
+  "rms_dbfs": -8.78
+ },
+ "enemigo_humanoide_despertar": {
+  "archivo": "enemigo_humanoide_despertar.ogg",
+  "categoria": "sfx",
+  "loop": false,
+  "canales": 1,
+  "bytes": 10177,
+  "duracion_s": 0.847,
+  "pico_dbfs": -2.87,
+  "rms_dbfs": -14.4
+ },
+ "enemigo_humanoide_dolor": {
+  "archivo": "enemigo_humanoide_dolor.ogg",
+  "categoria": "sfx",
+  "loop": false,
+  "canales": 1,
+  "bytes": 7105,
+  "duracion_s": 0.377,
+  "pico_dbfs": -3.45,
+  "rms_dbfs": -14.57
+ },
+ "enemigo_humanoide_muerte": {
+  "archivo": "enemigo_humanoide_muerte.ogg",
+  "categoria": "sfx",
+  "loop": false,
+  "canales": 1,
+  "bytes": 12603,
+  "duracion_s": 1.15,
+  "pico_dbfs": -2.35,
+  "rms_dbfs": -16.12
+ },
+ "enemigo_bestia_despertar": {
+  "archivo": "enemigo_bestia_despertar.ogg",
+  "categoria": "sfx",
+  "loop": false,
+  "canales": 1,
+  "bytes": 11452,
+  "duracion_s": 0.997,
+  "pico_dbfs": -2.92,
+  "rms_dbfs": -17.0
+ },
+ "enemigo_bestia_dolor": {
+  "archivo": "enemigo_bestia_dolor.ogg",
+  "categoria": "sfx",
+  "loop": false,
+  "canales": 1,
+  "bytes": 7609,
+  "duracion_s": 0.447,
+  "pico_dbfs": -3.03,
+  "rms_dbfs": -16.85
+ },
+ "enemigo_bestia_muerte": {
+  "archivo": "enemigo_bestia_muerte.ogg",
+  "categoria": "sfx",
+  "loop": false,
+  "canales": 1,
+  "bytes": 13717,
+  "duracion_s": 1.3,
+  "pico_dbfs": -3.01,
+  "rms_dbfs": -17.64
+ },
+ "enemigo_arana_despertar": {
+  "archivo": "enemigo_arana_despertar.ogg",
+  "categoria": "sfx",
+  "loop": false,
+  "canales": 1,
+  "bytes": 12535,
+  "duracion_s": 0.823,
+  "pico_dbfs": -3.94,
+  "rms_dbfs": -18.0
+ },
+ "enemigo_arana_dolor": {
+  "archivo": "enemigo_arana_dolor.ogg",
+  "categoria": "sfx",
+  "loop": false,
+  "canales": 1,
+  "bytes": 7574,
+  "duracion_s": 0.397,
+  "pico_dbfs": -4.75,
+  "rms_dbfs": -18.03
+ },
+ "enemigo_arana_muerte": {
+  "archivo": "enemigo_arana_muerte.ogg",
+  "categoria": "sfx",
+  "loop": false,
+  "canales": 1,
+  "bytes": 13249,
+  "duracion_s": 0.997,
+  "pico_dbfs": -4.16,
+  "rms_dbfs": -16.84
+ },
+ "enemigo_cuervo_despertar": {
+  "archivo": "enemigo_cuervo_despertar.ogg",
+  "categoria": "sfx",
+  "loop": false,
+  "canales": 1,
+  "bytes": 9000,
+  "duracion_s": 0.747,
+  "pico_dbfs": -3.61,
+  "rms_dbfs": -16.3
+ },
+ "enemigo_cuervo_dolor": {
+  "archivo": "enemigo_cuervo_dolor.ogg",
+  "categoria": "sfx",
+  "loop": false,
+  "canales": 1,
+  "bytes": 6340,
+  "duracion_s": 0.317,
+  "pico_dbfs": -4.17,
+  "rms_dbfs": -13.65
+ },
+ "enemigo_cuervo_muerte": {
+  "archivo": "enemigo_cuervo_muerte.ogg",
+  "categoria": "sfx",
+  "loop": false,
+  "canales": 1,
+  "bytes": 12499,
+  "duracion_s": 1.1,
+  "pico_dbfs": -3.03,
+  "rms_dbfs": -15.7
+ },
+ "enemigo_piedra_despertar": {
+  "archivo": "enemigo_piedra_despertar.ogg",
+  "categoria": "sfx",
+  "loop": false,
+  "canales": 1,
+  "bytes": 16999,
+  "duracion_s": 1.6,
+  "pico_dbfs": -2.6,
+  "rms_dbfs": -15.0
+ },
+ "enemigo_piedra_dolor": {
+  "archivo": "enemigo_piedra_dolor.ogg",
+  "categoria": "sfx",
+  "loop": false,
+  "canales": 1,
+  "bytes": 9425,
+  "duracion_s": 0.547,
+  "pico_dbfs": -2.86,
+  "rms_dbfs": -20.3
+ },
+ "enemigo_piedra_muerte": {
+  "archivo": "enemigo_piedra_muerte.ogg",
+  "categoria": "sfx",
+  "loop": false,
+  "canales": 1,
+  "bytes": 22392,
+  "duracion_s": 2.2,
+  "pico_dbfs": -1.72,
+  "rms_dbfs": -9.54
+ },
+ "enemigo_dispara": {
+  "archivo": "enemigo_dispara.ogg",
+  "categoria": "sfx",
+  "loop": false,
+  "canales": 1,
+  "bytes": 8688,
+  "duracion_s": 0.597,
+  "pico_dbfs": -4.71,
+  "rms_dbfs": -16.67
+ },
+ "cantor_canto": {
+  "archivo": "cantor_canto.ogg",
+  "categoria": "sfx",
+  "loop": false,
+  "canales": 1,
+  "bytes": 15995,
+  "duracion_s": 1.8,
+  "pico_dbfs": -3.49,
+  "rms_dbfs": -14.01
+ },
+ "enemigo_resucita": {
+  "archivo": "enemigo_resucita.ogg",
+  "categoria": "sfx",
+  "loop": false,
+  "canales": 1,
+  "bytes": 13469,
+  "duracion_s": 1.2,
+  "pico_dbfs": -3.4,
+  "rms_dbfs": -17.15
+ },
+ "jefe_aparece": {
+  "archivo": "jefe_aparece.ogg",
+  "categoria": "sfx",
+  "loop": false,
+  "canales": 1,
+  "bytes": 22733,
+  "duracion_s": 2.6,
+  "pico_dbfs": -1.95,
+  "rms_dbfs": -16.89
+ },
+ "jefe_telegrafiado": {
+  "archivo": "jefe_telegrafiado.ogg",
+  "categoria": "sfx",
+  "loop": false,
+  "canales": 1,
+  "bytes": 10908,
+  "duracion_s": 0.897,
+  "pico_dbfs": -2.96,
+  "rms_dbfs": -11.39
+ },
+ "jefe_golpe": {
+  "archivo": "jefe_golpe.ogg",
+  "categoria": "sfx",
+  "loop": false,
+  "canales": 1,
+  "bytes": 17140,
+  "duracion_s": 1.6,
+  "pico_dbfs": -2.94,
+  "rms_dbfs": -6.68
+ },
+ "jefe_fase": {
+  "archivo": "jefe_fase.ogg",
+  "categoria": "sfx",
+  "loop": false,
+  "canales": 1,
+  "bytes": 15078,
+  "duracion_s": 1.5,
+  "pico_dbfs": -2.75,
+  "rms_dbfs": -15.53
+ },
+ "jefe_muerte": {
+  "archivo": "jefe_muerte.ogg",
+  "categoria": "sfx",
+  "loop": false,
+  "canales": 1,
+  "bytes": 28424,
+  "duracion_s": 3.4,
+  "pico_dbfs": -2.16,
+  "rms_dbfs": -16.99
+ },
+ "puerta_piedra": {
+  "archivo": "puerta_piedra.ogg",
+  "categoria": "sfx",
+  "loop": false,
+  "canales": 1,
+  "bytes": 26272,
+  "duracion_s": 2.8,
+  "pico_dbfs": -2.35,
+  "rms_dbfs": -13.76
+ },
+ "ascensor_loop": {
+  "archivo": "ascensor_loop.ogg",
+  "categoria": "sfx",
+  "loop": true,
+  "canales": 1,
+  "bytes": 29583,
+  "duracion_s": 3.0,
+  "pico_dbfs": -4.11,
+  "rms_dbfs": -18.31
+ },
+ "ascensor_llega": {
+  "archivo": "ascensor_llega.ogg",
+  "categoria": "sfx",
+  "loop": false,
+  "canales": 1,
+  "bytes": 10517,
+  "duracion_s": 0.897,
+  "pico_dbfs": -3.07,
+  "rms_dbfs": -15.55
+ },
+ "interruptor": {
+  "archivo": "interruptor.ogg",
+  "categoria": "sfx",
+  "loop": false,
+  "canales": 1,
+  "bytes": 8918,
+  "duracion_s": 0.697,
+  "pico_dbfs": -3.47,
+  "rms_dbfs": -16.44
+ },
+ "teletransporte": {
+  "archivo": "teletransporte.ogg",
+  "categoria": "sfx",
+  "loop": false,
+  "canales": 1,
+  "bytes": 15221,
+  "duracion_s": 1.3,
+  "pico_dbfs": -3.03,
+  "rms_dbfs": -15.84
+ },
+ "trampa": {
+  "archivo": "trampa.ogg",
+  "categoria": "sfx",
+  "loop": false,
+  "canales": 1,
+  "bytes": 10869,
+  "duracion_s": 0.797,
+  "pico_dbfs": -3.08,
+  "rms_dbfs": -15.82
+ },
+ "sigilo_recogido": {
+  "archivo": "sigilo_recogido.ogg",
+  "categoria": "sfx",
+  "loop": false,
+  "canales": 1,
+  "bytes": 12031,
+  "duracion_s": 1.6,
+  "pico_dbfs": -2.98,
+  "rms_dbfs": -15.76
+ },
+ "sigilo_falta": {
+  "archivo": "sigilo_falta.ogg",
+  "categoria": "sfx",
+  "loop": false,
+  "canales": 1,
+  "bytes": 5059,
+  "duracion_s": 0.647,
+  "pico_dbfs": -4.22,
+  "rms_dbfs": -15.95
+ },
+ "secreto": {
+  "archivo": "secreto.ogg",
+  "categoria": "sfx",
+  "loop": false,
+  "canales": 1,
+  "bytes": 16895,
+  "duracion_s": 1.8,
+  "pico_dbfs": -2.92,
+  "rms_dbfs": -13.82
+ },
+ "secreto_cercano": {
+  "archivo": "secreto_cercano.ogg",
+  "categoria": "sfx",
+  "loop": false,
+  "canales": 1,
+  "bytes": 9182,
+  "duracion_s": 0.922,
+  "pico_dbfs": -6.99,
+  "rms_dbfs": -16.6
+ },
+ "recogida_vida": {
+  "archivo": "recogida_vida.ogg",
+  "categoria": "sfx",
+  "loop": false,
+  "canales": 1,
+  "bytes": 6837,
+  "duracion_s": 0.702,
+  "pico_dbfs": -4.44,
+  "rms_dbfs": -14.55
+ },
+ "recogida_municion": {
+  "archivo": "recogida_municion.ogg",
+  "categoria": "sfx",
+  "loop": false,
+  "canales": 1,
+  "bytes": 7919,
+  "duracion_s": 0.521,
+  "pico_dbfs": -4.6,
+  "rms_dbfs": -20.75
+ },
+ "recogida_armadura": {
+  "archivo": "recogida_armadura.ogg",
+  "categoria": "sfx",
+  "loop": false,
+  "canales": 1,
+  "bytes": 8015,
+  "duracion_s": 0.797,
+  "pico_dbfs": -3.95,
+  "rms_dbfs": -14.66
+ },
+ "carta": {
+  "archivo": "carta.ogg",
+  "categoria": "sfx",
+  "loop": false,
+  "canales": 1,
+  "bytes": 13393,
+  "duracion_s": 1.1,
+  "pico_dbfs": -4.03,
+  "rms_dbfs": -14.3
+ },
+ "reliquia": {
+  "archivo": "reliquia.ogg",
+  "categoria": "sfx",
+  "loop": false,
+  "canales": 1,
+  "bytes": 15205,
+  "duracion_s": 2.0,
+  "pico_dbfs": -3.07,
+  "rms_dbfs": -16.51
+ },
+ "nivel_completado": {
+  "archivo": "nivel_completado.ogg",
+  "categoria": "sfx",
+  "loop": false,
+  "canales": 1,
+  "bytes": 15837,
+  "duracion_s": 2.2,
+  "pico_dbfs": -2.69,
+  "rms_dbfs": -13.98
+ },
+ "jugador_danado": {
+  "archivo": "jugador_danado.ogg",
+  "categoria": "sfx",
+  "loop": false,
+  "canales": 1,
+  "bytes": 8021,
+  "duracion_s": 0.497,
+  "pico_dbfs": -2.66,
+  "rms_dbfs": -14.2
+ },
+ "jugador_muerte": {
+  "archivo": "jugador_muerte.ogg",
+  "categoria": "sfx",
+  "loop": false,
+  "canales": 1,
+  "bytes": 21534,
+  "duracion_s": 2.6,
+  "pico_dbfs": -2.53,
+  "rms_dbfs": -19.15
+ },
+ "escudo_absorbe": {
+  "archivo": "escudo_absorbe.ogg",
+  "categoria": "sfx",
+  "loop": false,
+  "canales": 1,
+  "bytes": 7089,
+  "duracion_s": 0.597,
+  "pico_dbfs": -4.62,
+  "rms_dbfs": -18.46
+ },
+ "segundo_aliento": {
+  "archivo": "segundo_aliento.ogg",
+  "categoria": "sfx",
+  "loop": false,
+  "canales": 1,
+  "bytes": 10708,
+  "duracion_s": 1.4,
+  "pico_dbfs": -3.2,
+  "rms_dbfs": -14.99
+ },
+ "veneno": {
+  "archivo": "veneno.ogg",
+  "categoria": "sfx",
+  "loop": false,
+  "canales": 1,
+  "bytes": 11924,
+  "duracion_s": 0.903,
+  "pico_dbfs": -4.69,
+  "rms_dbfs": -18.38
+ },
+ "ui_clic": {
+  "archivo": "ui_clic.ogg",
+  "categoria": "interfaz",
+  "loop": false,
+  "canales": 1,
+  "bytes": 4743,
+  "duracion_s": 0.157,
+  "pico_dbfs": -7.94,
+  "rms_dbfs": -19.39
+ },
+ "ui_confirmar": {
+  "archivo": "ui_confirmar.ogg",
+  "categoria": "interfaz",
+  "loop": false,
+  "canales": 1,
+  "bytes": 6487,
+  "duracion_s": 0.551,
+  "pico_dbfs": -5.94,
+  "rms_dbfs": -15.25
+ },
+ "ui_error": {
+  "archivo": "ui_error.ogg",
+  "categoria": "interfaz",
+  "loop": false,
+  "canales": 1,
+  "bytes": 4787,
+  "duracion_s": 0.497,
+  "pico_dbfs": -6.46,
+  "rms_dbfs": -18.29
+ },
+ "ui_guardar": {
+  "archivo": "ui_guardar.ogg",
+  "categoria": "interfaz",
+  "loop": false,
+  "canales": 1,
+  "bytes": 9082,
+  "duracion_s": 0.903,
+  "pico_dbfs": -5.94,
+  "rms_dbfs": -17.02
+ }
+}

@@ -1,0 +1,38 @@
+class_name BossCatalog
+extends RefCounted
+## Catálogo de los 4 jefes del diseño §6. Fase 5: los 4 son
+## jugables (jugable = true, cosas jefe_*) con fases y
+## telegrafiados; cada fase declara velocidad/preparación/
+## enfriamiento/daño y los números de su mecánica (Madre: huevos
+## destructibles y veneno en área; Cantor Mayor: escudo de
+## cristales destructibles por fase, resurrección de arena y
+## enjambres de cuervos; Vharok: vuelo/aterrizaje, aliento en
+## cono y furia final). Los campos coinciden con el esquema de
+## enemigo para que el jefe entre en la misma máquina de estados.
+## Espejo campo a campo: JEFES en velo_progresion.py.
+
+const JEFES: Dictionary = {
+	"portero": {"nombre": "Portero de la Vigilia", "episodio": 1, "jugable": true, "descripcion": "Centinela gigante: golpe de área telegrafiado y llamada de acólitos al 60 % (2) y al 30 % (3) de vida, una vez por umbral. Fases: 1 (>60 %) velocidad 2,4, preparación 54 ticks, enfriamiento 150, daño 40; 2 (60-30 %) 2,9 / 42 / 110 / 45; 3 (<30 %) 3,4 / 36 / 84 / 50.", "vida": 900.0, "velocidad": 2.4, "radio": 0.9, "altura": 3.4, "ataque": "area", "dano": 40.0, "alcance_ataque": 3.2, "distancia_ideal": 0.0, "preparacion_ticks": 54, "enfriamiento_ticks": 150, "velocidad_proyectil": 0.0, "prob_dolor": 0.05, "dolor_ticks": 14, "prob_botin": 1.0, "botin": "armadura_placas", "sprite": "jefe_portero_vigilia", "armadura_pct": 0.0, "veneno_dps": 0.0, "veneno_ticks": 0, "altura_vuelo": 0.0, "velocidad_picado": 0.0, "fases": [{"fase": 1, "umbral": 0.6, "velocidad": 2.4, "preparacion_ticks": 54, "enfriamiento_ticks": 150, "dano": 40.0, "llamada_acolitos": 0}, {"fase": 2, "umbral": 0.3, "velocidad": 2.9, "preparacion_ticks": 42, "enfriamiento_ticks": 110, "dano": 45.0, "llamada_acolitos": 2}, {"fase": 3, "umbral": 0.0, "velocidad": 3.4, "preparacion_ticks": 36, "enfriamiento_ticks": 84, "dano": 50.0, "llamada_acolitos": 3}]},
+	"madre_aranas": {"nombre": "Madre de Arañas del Velo", "episodio": 2, "jugable": true, "descripcion": "Veneno en área telegrafiado sobre el punto donde estaba el jugador (radio 3,2/3,6/4,0 m, daño 10/14/18 + veneno 6/8/10 dps) y huevos destructibles (30 HP) que eclosionan en arañas a los 480/420/360 ticks si no se destruyen; pone uno cada 600/480/360 ticks con máximo 3/4/5 huevos vivos por fase (60 % / 30 %).", "vida": 750.0, "velocidad": 3.0, "radio": 1.0, "altura": 2.8, "ataque": "veneno_area", "dano": 10.0, "alcance_ataque": 9.0, "distancia_ideal": 6.0, "preparacion_ticks": 48, "enfriamiento_ticks": 150, "velocidad_proyectil": 0.0, "prob_dolor": 0.08, "dolor_ticks": 12, "prob_botin": 1.0, "botin": "armadura_placas", "sprite": "jefe_madre_aranas", "armadura_pct": 0.0, "veneno_dps": 6.0, "veneno_ticks": 180, "altura_vuelo": 0.0, "velocidad_picado": 0.0, "fases": [{"fase": 1, "umbral": 0.6, "velocidad": 3.0, "preparacion_ticks": 48, "enfriamiento_ticks": 150, "dano": 10.0, "llamada_acolitos": 0, "veneno_dps": 6.0, "veneno_ticks": 180, "radio_veneno": 3.2, "huevo_cada_ticks": 600, "max_huevos": 3, "huevo_vida": 30.0, "huevo_eclosion_ticks": 480}, {"fase": 2, "umbral": 0.3, "velocidad": 3.4, "preparacion_ticks": 42, "enfriamiento_ticks": 120, "dano": 14.0, "llamada_acolitos": 0, "veneno_dps": 8.0, "veneno_ticks": 180, "radio_veneno": 3.6, "huevo_cada_ticks": 480, "max_huevos": 4, "huevo_vida": 30.0, "huevo_eclosion_ticks": 420}, {"fase": 3, "umbral": 0.0, "velocidad": 3.8, "preparacion_ticks": 36, "enfriamiento_ticks": 96, "dano": 18.0, "llamada_acolitos": 0, "veneno_dps": 10.0, "veneno_ticks": 210, "radio_veneno": 4.0, "huevo_cada_ticks": 360, "max_huevos": 5, "huevo_vida": 30.0, "huevo_eclosion_ticks": 360}]},
+	"cantor_mayor": {"nombre": "Cantor Mayor del Velo", "episodio": 3, "jugable": true, "descripcion": "Resucita caídos de la arena al 50 % (cada enemigo hasta 2 veces, nunca a un jefe; alcance 16 m, canto de 72/66/60 ticks interrumpible por dolor) tras un escudo de cristales destructibles por fase (3/4/5 cristales de 40/50/60 HP: invulnerable mientras quede uno; al caer el escudo es vulnerable hasta el siguiente umbral, 66 % / 33 %, donde el escudo renace) y llama enjambres de cuervos al cambiar de fase (0/2/3).", "vida": 800.0, "velocidad": 2.8, "radio": 0.7, "altura": 3.0, "ataque": "resurreccion", "dano": 0.0, "alcance_ataque": 16.0, "distancia_ideal": 10.0, "preparacion_ticks": 72, "enfriamiento_ticks": 300, "velocidad_proyectil": 0.0, "prob_dolor": 0.08, "dolor_ticks": 12, "prob_botin": 1.0, "botin": "armadura_placas", "sprite": "jefe_cantor_mayor", "armadura_pct": 0.0, "veneno_dps": 0.0, "veneno_ticks": 0, "altura_vuelo": 0.0, "velocidad_picado": 0.0, "fases": [{"fase": 1, "umbral": 0.66, "velocidad": 2.8, "preparacion_ticks": 72, "enfriamiento_ticks": 300, "dano": 0.0, "llamada_acolitos": 0, "cristales": 3, "cristal_vida": 40.0, "escudo_factor_dano": 0.0, "llamada_cuervos": 0, "resurreccion_max": 2}, {"fase": 2, "umbral": 0.33, "velocidad": 3.0, "preparacion_ticks": 66, "enfriamiento_ticks": 270, "dano": 0.0, "llamada_acolitos": 0, "cristales": 4, "cristal_vida": 50.0, "escudo_factor_dano": 0.0, "llamada_cuervos": 2, "resurreccion_max": 2}, {"fase": 3, "umbral": 0.0, "velocidad": 3.2, "preparacion_ticks": 60, "enfriamiento_ticks": 240, "dano": 0.0, "llamada_acolitos": 0, "cristales": 5, "cristal_vida": 60.0, "escudo_factor_dano": 0.0, "llamada_cuervos": 3, "resurreccion_max": 2}]},
+	"vharok_heraldo": {"nombre": "Vharok menor, Heraldo de la Corona", "episodio": 4, "jugable": true, "descripcion": "Vuelo a 3,2 m (la daga no lo alcanza) con aliento telegrafiado en cono de 50 grados y alcance 14 m (daño 26/32/40), aterrizaje con golpe de área cuerpo a cuerpo (40/46/48) y furia final bajo el 25 %: más rápido, preparación 36 ticks, vuelo y suelo más cortos. Ciclo por fase (55 % / 25 %): vuelo 600/540/420 ticks, suelo 480/420/300.", "vida": 1100.0, "velocidad": 3.2, "radio": 0.9, "altura": 3.6, "ataque": "aliento", "dano": 40.0, "alcance_ataque": 3.6, "distancia_ideal": 0.0, "preparacion_ticks": 54, "enfriamiento_ticks": 150, "velocidad_proyectil": 0.0, "prob_dolor": 0.05, "dolor_ticks": 14, "prob_botin": 1.0, "botin": "armadura_placas", "sprite": "jefe_vharok_heraldo", "armadura_pct": 0.0, "veneno_dps": 0.0, "veneno_ticks": 0, "altura_vuelo": 3.2, "velocidad_picado": 0.0, "fases": [{"fase": 1, "umbral": 0.55, "velocidad": 3.2, "preparacion_ticks": 54, "enfriamiento_ticks": 150, "dano": 40.0, "llamada_acolitos": 0, "velocidad_vuelo": 5.0, "vuelo_ticks": 600, "suelo_ticks": 480, "aliento_dano": 26.0, "aliento_alcance": 14.0, "aliento_cono_grados": 50.0, "furia": false}, {"fase": 2, "umbral": 0.25, "velocidad": 3.6, "preparacion_ticks": 48, "enfriamiento_ticks": 126, "dano": 46.0, "llamada_acolitos": 0, "velocidad_vuelo": 5.6, "vuelo_ticks": 540, "suelo_ticks": 420, "aliento_dano": 32.0, "aliento_alcance": 14.0, "aliento_cono_grados": 50.0, "furia": false}, {"fase": 3, "umbral": 0.0, "velocidad": 4.2, "preparacion_ticks": 36, "enfriamiento_ticks": 90, "dano": 48.0, "llamada_acolitos": 0, "velocidad_vuelo": 6.5, "vuelo_ticks": 420, "suelo_ticks": 300, "aliento_dano": 40.0, "aliento_alcance": 15.0, "aliento_cono_grados": 60.0, "furia": true}]},
+}
+
+## Fase actual según la fracción de vida (1 si no tiene fases).
+static func fase_jefe(jefe_id: String, vida: float,
+		vida_max: float) -> int:
+	var fases: Array = JEFES[jefe_id]["fases"]
+	if fases.is_empty() or vida_max <= 0.0:
+		return 1
+	var fraccion := vida / vida_max
+	for f in fases:
+		if fraccion > f["umbral"]:
+			return f["fase"]
+	return fases[fases.size() - 1]["fase"]
+
+
+static func params_fase_jefe(jefe_id: String, fase: int) -> Dictionary:
+	for f in JEFES[jefe_id]["fases"]:
+		if f["fase"] == fase:
+			return f
+	return {}
