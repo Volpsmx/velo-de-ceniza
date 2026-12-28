@@ -19,10 +19,10 @@ extends RefCounted
 # telegrafiada no se acorta: debe ser legible.
 
 const DIFICULTADES: Dictionary = {
-	"novicio": {"nombre": "Novicio", "dano_enemigo_mult": 0.7, "reaccion_ticks": 27, "velocidad_mult": 0.9, "enfriamiento_mult": 1.25},
-	"vigia": {"nombre": "Vigía", "dano_enemigo_mult": 1.0, "reaccion_ticks": 18, "velocidad_mult": 1.0, "enfriamiento_mult": 1.0},
-	"verdugo": {"nombre": "Verdugo", "dano_enemigo_mult": 1.3, "reaccion_ticks": 12, "velocidad_mult": 1.08, "enfriamiento_mult": 0.85},
-	"corona": {"nombre": "Corona", "dano_enemigo_mult": 1.6, "reaccion_ticks": 9, "velocidad_mult": 1.15, "enfriamiento_mult": 0.75},
+	"novicio": {"nombre": "Novicio", "dano_enemigo_mult": 0.5, "reaccion_ticks": 45, "velocidad_mult": 0.85, "enfriamiento_mult": 1.7, "fraccion_enemigos": 0.4},
+	"vigia": {"nombre": "Vigía", "dano_enemigo_mult": 0.7, "reaccion_ticks": 36, "velocidad_mult": 0.9, "enfriamiento_mult": 1.4, "fraccion_enemigos": 0.55},
+	"verdugo": {"nombre": "Verdugo", "dano_enemigo_mult": 1.0, "reaccion_ticks": 18, "velocidad_mult": 1.0, "enfriamiento_mult": 1.0, "fraccion_enemigos": 0.75},
+	"corona": {"nombre": "Corona", "dano_enemigo_mult": 1.4, "reaccion_ticks": 12, "velocidad_mult": 1.1, "enfriamiento_mult": 0.85, "fraccion_enemigos": 1.0},
 }
 
 const DIFICULTAD_DEFECTO: String = "vigia"
@@ -110,6 +110,16 @@ static func dificultad_valida(dificultad: String) -> String:
 static func cosa_aparece(cosa: Dictionary, dificultad: String) -> bool:
 	var lista: Array = cosa.get("dificultades", [])
 	return lista.is_empty() or lista.has(dificultad)
+
+
+## Reparte de forma uniforme y determinista la fracción de enemigos
+## comunes de la dificultad. n = 1, 2, 3... por tipo de enemigo, así
+## que cada tipo del nivel conserva al menos uno.
+static func enemigo_presente(n: int, dificultad: String) -> bool:
+	var fraccion := float(DIFICULTADES[dificultad_valida(dificultad)]
+		["fraccion_enemigos"])
+	return int(ceil(n * fraccion - 0.001)) \
+		> int(ceil((n - 1) * fraccion - 0.001))
 
 
 static func estado_inicial() -> Dictionary:

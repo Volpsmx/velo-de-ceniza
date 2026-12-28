@@ -18,11 +18,11 @@ const RECOGIDAS: Dictionary = {
 	"vida": ["vida", 25.0],
 	"armadura_cuero": ["armadura_cuero", 50.0],
 	"armadura_placas": ["armadura_placas", 100.0],
-	"municion_cartuchos": ["cartuchos", 12],
-	"municion_virotes": ["virotes", 24],
-	"municion_cristales": ["cristales", 6],
-	"municion_aceite": ["aceite", 50],
-	"municion_nucleos": ["nucleos", 4],
+	"municion_cartuchos": ["cartuchos", 24],
+	"municion_virotes": ["virotes", 36],
+	"municion_cristales": ["cristales", 10],
+	"municion_aceite": ["aceite", 80],
+	"municion_nucleos": ["nucleos", 5],
 	"arma_escopeta": ["arma", "escopeta"],
 	"arma_ballesta": ["arma", "ballesta"],
 	"arma_cetro": ["arma", "cetro"],
@@ -33,9 +33,9 @@ const RECOGIDAS: Dictionary = {
 	"sigilo_ceniza": ["sigilo", "ceniza"],
 }
 const MUNICION_AL_RECOGER_ARMA: Dictionary = {
-	"escopeta": ["cartuchos", 12], "ballesta": ["virotes", 24],
-	"cetro": ["cristales", 6], "incensario": ["aceite", 50],
-	"canon": ["nucleos", 4],
+	"escopeta": ["cartuchos", 24], "ballesta": ["virotes", 36],
+	"cetro": ["cristales", 10], "incensario": ["aceite", 80],
+	"canon": ["nucleos", 5],
 }
 
 
@@ -141,7 +141,7 @@ var vida: float = VeloConstants.VIDA_MAX
 var armadura: float = 0.0
 var tipo_armadura: String = ""
 var municion: Dictionary = {
-	"cartuchos": 24, "virotes": 0, "cristales": 0, "aceite": 0,
+	"cartuchos": 50, "virotes": 0, "cristales": 0, "aceite": 0,
 	"nucleos": 0,
 }
 var armas: Dictionary = {
@@ -237,10 +237,17 @@ func _init(compilado_in: Dictionary, semilla: int = 20261224,
 				int(municion[tipo_mun]) + cantidad)
 	escudo = modificadores["escudo_max"]
 	segundo_aliento_disponible = modificadores["segundo_aliento"]
+	var enemigos_vistos: Dictionary = {}  # tipo -> cuántos
 	for cosa in compilado["nivel"]["cosas"]:
 		if not ProgressionCatalog.cosa_aparece(cosa, dificultad):
 			continue
 		var tipo: String = cosa["tipo"]
+		# menos enemigos comunes según la dificultad (jefes siempre)
+		if tipo.begins_with("enemigo_"):
+			enemigos_vistos[tipo] = int(enemigos_vistos.get(tipo, 0)) + 1
+			if not ProgressionCatalog.enemigo_presente(
+					enemigos_vistos[tipo], dificultad):
+				continue
 		if tipo.begins_with("enemigo_") \
 				and EnemyCatalog.ENEMIGOS.has(tipo.trim_prefix("enemigo_")):
 			var e := Enemigo.new()
@@ -1356,8 +1363,26 @@ func _tick_enemigo(e: Enemigo) -> void:
 		e.ultima_pos_jugador = pos_jugador()
 		e.tiene_ultima_pos = true
 		e.yaw = atan2(jugador.y - e.y, jugador.x - e.x)
-	# Fase 5: la Madre pone huevos con ritmo de fase mientras
-	# está despierta (también atacando o en dolor)
+	_tick_puesta_huevos(e)
+	_tick_altura_vuelo(e)
+	if _tick_estado_temporizado(e, dist_j, ve):
+		return
+	# persecución
+	if e.modo_vuelo == "picado":
+		_tick_picado(e)
+		return
+	if e.tipo == "vharok_heraldo":
+		_tick_vuelo_vharok(e)
+	var objetivo := e.ultima_pos_jugador if e.tiene_ultima_pos \
+		else pos_jugador()
+	if _intentar_atacar(e, dist_j, ve):
+		return
+	_perseguir(e, objetivo, dist_j, ve)
+
+
+## Fase 5: la Madre pone huevos con ritmo de fase mientras está
+## despierta (también atacando o en dolor).
+func _tick_puesta_huevos(e: Enemigo) -> void:
 	if e.tipo == "madre_aranas":
 		e.ticks_huevo -= 1
 		if e.ticks_huevo <= 0:
@@ -1366,8 +1391,11 @@ func _tick_enemigo(e: Enemigo) -> void:
 			if _destructibles_vivos("huevo").size() \
 					< int(params_m["max_huevos"]):
 				_poner_huevo(e)
-	# cuervo: despega al despertar y mantiene altura de vuelo.
-	# Vharok tiene su propio ciclo suelo/vuelo.
+
+
+## El cuervo despega al despertar y mantiene la altura de vuelo.
+## Vharok tiene su propio ciclo suelo/vuelo.
+func _tick_altura_vuelo(e: Enemigo) -> void:
 	if e.defn["altura_vuelo"] > 0.0 and e.modo_vuelo != "picado" \
 			and e.tipo != "vharok_heraldo":
 		if e.modo_vuelo == "reposo":
@@ -1381,29 +1409,33 @@ func _tick_enemigo(e: Enemigo) -> void:
 		if e.modo_vuelo == "recuperacion" \
 				and e.altura_vuelo >= objetivo_altura - 1e-9:
 			e.modo_vuelo = "vuelo"
+
+
+## Estados con cuenta atrás (alerta, dolor, ataque). Devuelve true
+## si el enemigo ya gastó su turno.
+func _tick_estado_temporizado(e: Enemigo, dist_j: float,
+		ve: bool) -> bool:
 	match e.estado:
 		"alerta", "dolor":
 			e.temporizador -= 1
 			if e.temporizador <= 0:
 				e.estado = "persecucion"
-			return
+			return true
 		"ataque":
 			e.temporizador -= 1
 			if e.temporizador > 0:
-				return
+				return true
 			_resolver_ataque(e, dist_j, ve)
 			e.estado = "persecucion"
 			if e.modo_vuelo != "picado":
 				e.enfriamiento = _enfriamiento_escalado(e)
-			return
-	# persecución
-	if e.modo_vuelo == "picado":
-		_tick_picado(e)
-		return
-	if e.tipo == "vharok_heraldo":
-		_tick_vuelo_vharok(e)
-	var objetivo := e.ultima_pos_jugador if e.tiene_ultima_pos \
-		else pos_jugador()
+			return true
+	return false
+
+
+## Decide si el enemigo inicia un ataque este tick y, si lo hace,
+## lo telegrafía. Devuelve true si el ataque comenzó.
+func _intentar_atacar(e: Enemigo, dist_j: float, ve: bool) -> bool:
 	var alcance: float = e.defn["alcance_ataque"]
 	var params := _params_enemigo(e)
 	var puede_atacar := false
@@ -1424,7 +1456,7 @@ func _tick_enemigo(e: Enemigo) -> void:
 					"fase": e.fase_jefe, "objetivo": cadaver.id})
 			_evento("enemigo_prepara_ataque", {"id": e.id,
 				"enemigo": e.tipo})
-			return
+			return true
 	elif e.defn["ataque"] == "veneno_area":
 		# Madre: escupe veneno en área sobre el punto donde está
 		# el jugador al telegrafiar (esquivable saliendo del
@@ -1480,7 +1512,15 @@ func _tick_enemigo(e: Enemigo) -> void:
 						params["preparacion_ticks"]})
 			_evento("jefe_prepara_golpe", {"id": e.id, "jefe": e.tipo,
 				"fase": e.fase_jefe, "radio": radio_tel})
-		return
+		return true
+	return false
+
+
+## Desplazamiento del enemigo cuando no está atacando.
+func _perseguir(e: Enemigo, objetivo: Vector2, dist_j: float,
+		ve: bool) -> void:
+	var alcance: float = e.defn["alcance_ataque"]
+	var params := _params_enemigo(e)
 	if e.tipo == "vharok_heraldo" and e.modo_vuelo in \
 			["despegue", "aterrizaje"]:
 		return  # sube/baja en vertical, sin desplazamiento
@@ -2008,362 +2048,10 @@ func tick(entrada: Dictionary) -> Array:
 
 
 # ------------------------------------------- guardado (Fase 5)
-## Snapshot completo y restaurable de la sim en mitad de nivel:
-## solo tipos JSON (Dictionary/Array/String/bool/número/null),
-## claves String. Restaurar sobre una sim recién construida con el
-## mismo nivel compilado, dificultad y progresión deja el estado
-## exacto: guardar + cargar + seguir = no haber guardado (prueba
-## reina en el espejo Python). Espejo: estado_guardable() y
-## restaurar_estado() en velo_combate.py.
-
-func _v2a(v: Vector2) -> Variant:
-	if is_finite(v.x) and is_finite(v.y):
-		return [v.x, v.y]
-	return null
-
-
-func _a_v2(datos: Variant, defecto: Vector2) -> Vector2:
-	if datos is Array and (datos as Array).size() == 2:
-		return Vector2(float(datos[0]), float(datos[1]))
-	return defecto
-
-
-func _claves_int(datos: Variant) -> Dictionary:
-	var salida: Dictionary = {}
-	if datos is Dictionary:
-		for clave in datos:
-			salida[int(clave)] = datos[clave]
-	return salida
-
-
+## El formato del snapshot vive en combat_snapshot.gd.
 func estado_guardable() -> Dictionary:
-	var enemigos_d: Array = []
-	for e in enemigos:
-		var ruta_d: Array = []
-		for punto in e.ruta:
-			ruta_d.append(_v2a(punto))
-		var umbrales: Array = []
-		for fase in e.umbrales_llamada:
-			umbrales.append(int(fase))
-		enemigos_d.append({
-			"id": e.id, "tipo": e.tipo, "x": e.x, "y": e.y,
-			"z": e.z, "sector": e.sector, "yaw": e.yaw,
-			"vida": e.vida, "estado": e.estado,
-			"temporizador": e.temporizador,
-			"enfriamiento": e.enfriamiento, "ruta": ruta_d,
-			"ticks_ruta": e.ticks_ruta,
-			"ultima_pos_jugador": _v2a(e.ultima_pos_jugador),
-			"tiene_ultima_pos": e.tiene_ultima_pos,
-			"flash_dano": e.flash_dano,
-			"muerto_tick": e.muerto_tick,
-			"altura_vuelo": e.altura_vuelo,
-			"modo_vuelo": e.modo_vuelo,
-			"objetivo_picado": _v2a(e.objetivo_picado),
-			"ticks_picado": e.ticks_picado,
-			"veces_resucitado": e.veces_resucitado,
-			"objetivo_resurreccion": e.objetivo_resurreccion,
-			"es_jefe": e.es_jefe, "fase_jefe": e.fase_jefe,
-			"umbrales_llamada": umbrales,
-			"veneno_ticks": e.veneno_ticks,
-			"veneno_dps": e.veneno_dps,
-			"veneno_acumulado": e.veneno_acumulado,
-			"objetivo_ataque": _v2a(e.objetivo_ataque),
-			"direccion_ataque": e.direccion_ataque,
-			"ticks_huevo": e.ticks_huevo,
-			"huevos_puestos": e.huevos_puestos,
-			"escudo_activo": e.escudo_activo,
-			"ticks_modo": e.ticks_modo})
-	var destructibles_d: Array = []
-	for d in destructibles:
-		destructibles_d.append({
-			"id": d.id, "tipo": d.tipo, "x": d.x, "y": d.y,
-			"z": d.z, "sector": d.sector, "vida": d.vida,
-			"vida_max": d.vida_max, "radio": d.radio,
-			"altura": d.altura, "temporizador": d.temporizador,
-			"jefe_id": d.jefe_id, "flash_dano": d.flash_dano})
-	var proyectiles_d: Array = []
-	for p in proyectiles:
-		proyectiles_d.append({
-			"x": p.x, "y": p.y, "z": p.z, "dx": p.dx, "dy": p.dy,
-			"pendiente_z": p.pendiente_z,
-			"velocidad": p.velocidad, "dano": p.dano,
-			"radio_area": p.radio_area,
-			"del_jugador": p.del_jugador, "tipo": p.tipo,
-			"vivo": p.vivo})
-	var recogidas_d: Array = []
-	for r in recogidas:
-		recogidas_d.append({"tipo": r.tipo, "x": r.x, "y": r.y,
-			"recogida": r.recogida})
-	var puertas_d: Dictionary = {}
-	for sector_idx in mundo.puertas:
-		var puerta: DoorSim = mundo.puertas[sector_idx]
-		puertas_d[str(sector_idx)] = {
-			"techo": puerta.techo, "estado": puerta.estado,
-			"temporizador": puerta.temporizador,
-			"modo_cierre": puerta.modo_cierre,
-			"permanente": puerta.permanente}
-	var moviles_d: Dictionary = {}
-	for sector_idx in mundo.moviles:
-		var movil: SectorMovil = mundo.moviles[sector_idx]
-		moviles_d[str(sector_idx)] = {
-			"suelo": movil.suelo, "techo": movil.techo,
-			"estado": movil.estado,
-			"destino_suelo": movil.destino_suelo,
-			"destino_techo": movil.destino_techo,
-			"temporizador": movil.temporizador,
-			"direccion": movil.direccion}
-	var paredes_d: Dictionary = {}
-	for linedef_idx in mundo.paredes_secretas:
-		paredes_d[str(linedef_idx)] = \
-			mundo.paredes_secretas[linedef_idx]
-	var visitados_d: Array = []
-	for sector_idx in mundo.visitados:
-		visitados_d.append(int(sector_idx))
-	var secreto_aviso_d: Dictionary = {}
-	for sector_idx in _secreto_ultimo_aviso:
-		secreto_aviso_d[str(sector_idx)] = \
-			int(_secreto_ultimo_aviso[sector_idx])
-	var secretos_d: Array = []
-	for sector_idx in secretos_encontrados:
-		secretos_d.append(int(sector_idx))
-	return {
-		"version_snapshot": 1,
-		"tick_count": tick_count, "rng_estado": rng.estado,
-		"jugador": {"x": jugador.x, "y": jugador.y, "z": jugador.z,
-			"vx": jugador.vx, "vy": jugador.vy, "vz": jugador.vz,
-			"yaw": jugador.yaw, "sector": jugador.sector,
-			"en_suelo": jugador.en_suelo,
-			"ultima_caida": jugador.ultima_caida,
-			"tick_count": jugador.tick_count},
-		"vida": vida, "armadura": armadura,
-		"tipo_armadura": tipo_armadura,
-		"municion": municion.duplicate(),
-		"armas": armas.duplicate(), "arma_actual": arma_actual,
-		"arma_estado": arma_estado,
-		"arma_temporizador": arma_temporizador,
-		"arma_pendiente": arma_pendiente,
-		"cargadores": cargadores.duplicate(),
-		"sigilos": sigilos.duplicate(),
-		"enemigos": enemigos_d,
-		"destructibles": destructibles_d,
-		"proyectiles": proyectiles_d,
-		"recogidas": recogidas_d,
-		"muerto": muerto, "completado": completado,
-		"disparos": disparos, "impactos": impactos,
-		"eliminados": eliminados,
-		"nivel_completado": nivel_completado,
-		"salida_secreta": salida_secreta,
-		"secretos_encontrados": secretos_d,
-		"recogidas_obtenidas": recogidas_obtenidas,
-		"dano_recibido": dano_recibido,
-		"dano_sector_acumulado": _dano_sector_acumulado,
-		"aplastado_acumulado": _aplastado_acumulado,
-		"escudo": escudo,
-		"segundo_aliento_disponible": segundo_aliento_disponible,
-		"veneno_ticks": veneno_ticks, "veneno_dps": veneno_dps,
-		"veneno_acumulado": _veneno_acumulado,
-		"ticks_sin_dano": _ticks_sin_dano,
-		"secreto_ultimo_aviso": secreto_aviso_d,
-		"jefe_id": _jefe.id if _jefe != null else -1,
-		"jefe_anunciado": _jefe_anunciado,
-		"siguiente_id": _siguiente_id,
-		"mundo": {"puertas": puertas_d, "moviles": moviles_d,
-			"paredes_secretas": paredes_d,
-			"visitados": visitados_d,
-			"sigilos_jugador": mundo.sigilos_jugador.duplicate(),
-			"tick_count": mundo.tick_count}}
+	return CombatSnapshot.capturar(self)
 
 
 func restaurar_estado(datos: Dictionary) -> bool:
-	if int(datos.get("version_snapshot", 0)) != 1:
-		return false
-	tick_count = int(datos["tick_count"])
-	rng.estado = int(datos["rng_estado"]) & 0xFFFFFFFF
-	if rng.estado == 0:
-		rng.estado = 0x9E3779B9
-	var j: Dictionary = datos["jugador"]
-	jugador.x = float(j["x"])
-	jugador.y = float(j["y"])
-	jugador.z = float(j["z"])
-	jugador.vx = float(j["vx"])
-	jugador.vy = float(j["vy"])
-	jugador.vz = float(j["vz"])
-	jugador.yaw = float(j["yaw"])
-	jugador.sector = int(j["sector"])
-	jugador.en_suelo = bool(j["en_suelo"])
-	jugador.ultima_caida = float(j["ultima_caida"])
-	jugador.tick_count = int(j["tick_count"])
-	jugador._z_max_caida = jugador.z
-	vida = float(datos["vida"])
-	armadura = float(datos["armadura"])
-	tipo_armadura = String(datos["tipo_armadura"])
-	municion = (datos["municion"] as Dictionary).duplicate()
-	for clave in municion:
-		# aceite es continuo (consumo por segundo): no truncar
-		municion[clave] = float(municion[clave]) \
-			if clave == "aceite" else int(municion[clave])
-	armas = (datos["armas"] as Dictionary).duplicate()
-	arma_actual = String(datos["arma_actual"])
-	arma_estado = String(datos["arma_estado"])
-	arma_temporizador = int(datos["arma_temporizador"])
-	arma_pendiente = String(datos["arma_pendiente"])
-	cargadores = (datos["cargadores"] as Dictionary).duplicate()
-	for clave in cargadores:
-		cargadores[clave] = int(cargadores[clave])
-	sigilos = (datos["sigilos"] as Array).duplicate()
-	enemigos = []
-	_jefe = null
-	for ed in datos["enemigos"]:
-		var e := Enemigo.new()
-		e.id = int(ed["id"])
-		e.tipo = String(ed["tipo"])
-		e.es_jefe = bool(ed["es_jefe"])
-		e.defn = BossCatalog.JEFES[e.tipo] if e.es_jefe \
-			else EnemyCatalog.ENEMIGOS[e.tipo]
-		e.x = float(ed["x"])
-		e.y = float(ed["y"])
-		e.z = float(ed["z"])
-		e.sector = int(ed["sector"])
-		e.yaw = float(ed["yaw"])
-		e.vida = float(ed["vida"])
-		e.estado = String(ed["estado"])
-		e.temporizador = int(ed["temporizador"])
-		e.enfriamiento = int(ed["enfriamiento"])
-		e.ruta = []
-		for punto in ed["ruta"]:
-			e.ruta.append(_a_v2(punto, Vector2.ZERO))
-		e.ticks_ruta = int(ed["ticks_ruta"])
-		e.ultima_pos_jugador = _a_v2(ed["ultima_pos_jugador"],
-			Vector2.ZERO)
-		e.tiene_ultima_pos = bool(ed["tiene_ultima_pos"])
-		e.flash_dano = int(ed["flash_dano"])
-		e.muerto_tick = int(ed["muerto_tick"])
-		e.altura_vuelo = float(ed["altura_vuelo"])
-		e.modo_vuelo = String(ed["modo_vuelo"])
-		e.objetivo_picado = _a_v2(ed["objetivo_picado"],
-			Vector2.ZERO)
-		e.ticks_picado = int(ed["ticks_picado"])
-		e.veces_resucitado = int(ed["veces_resucitado"])
-		e.objetivo_resurreccion = int(ed["objetivo_resurreccion"])
-		e.fase_jefe = int(ed["fase_jefe"])
-		e.umbrales_llamada = {}
-		for fase in ed["umbrales_llamada"]:
-			e.umbrales_llamada[int(fase)] = true
-		e.veneno_ticks = int(ed["veneno_ticks"])
-		e.veneno_dps = float(ed["veneno_dps"])
-		e.veneno_acumulado = float(ed["veneno_acumulado"])
-		e.objetivo_ataque = _a_v2(ed["objetivo_ataque"],
-			Vector2.INF)
-		e.direccion_ataque = float(ed["direccion_ataque"])
-		e.ticks_huevo = int(ed["ticks_huevo"])
-		e.huevos_puestos = int(ed["huevos_puestos"])
-		e.escudo_activo = bool(ed["escudo_activo"])
-		e.ticks_modo = int(ed["ticks_modo"])
-		enemigos.append(e)
-		if e.es_jefe:
-			_jefe = e
-	destructibles = []
-	for dd in datos["destructibles"]:
-		var d := Destructible.new()
-		d.id = int(dd["id"])
-		d.tipo = String(dd["tipo"])
-		d.x = float(dd["x"])
-		d.y = float(dd["y"])
-		d.z = float(dd["z"])
-		d.sector = int(dd["sector"])
-		d.vida = float(dd["vida"])
-		d.vida_max = float(dd["vida_max"])
-		d.radio = float(dd["radio"])
-		d.altura = float(dd["altura"])
-		d.temporizador = int(dd["temporizador"])
-		d.jefe_id = int(dd["jefe_id"])
-		d.flash_dano = int(dd["flash_dano"])
-		destructibles.append(d)
-	proyectiles = []
-	for pd in datos["proyectiles"]:
-		var p := Proyectil.new()
-		p.x = float(pd["x"])
-		p.y = float(pd["y"])
-		p.z = float(pd["z"])
-		p.dx = float(pd["dx"])
-		p.dy = float(pd["dy"])
-		p.pendiente_z = float(pd["pendiente_z"])
-		p.velocidad = float(pd["velocidad"])
-		p.dano = float(pd["dano"])
-		p.radio_area = float(pd["radio_area"])
-		p.del_jugador = bool(pd["del_jugador"])
-		p.tipo = String(pd["tipo"])
-		p.vivo = bool(pd["vivo"])
-		proyectiles.append(p)
-	recogidas = []
-	for rd in datos["recogidas"]:
-		var r := Recogida.new()
-		r.tipo = String(rd["tipo"])
-		r.x = float(rd["x"])
-		r.y = float(rd["y"])
-		r.recogida = bool(rd["recogida"])
-		recogidas.append(r)
-	muerto = bool(datos["muerto"])
-	completado = bool(datos["completado"])
-	disparos = int(datos["disparos"])
-	impactos = int(datos["impactos"])
-	eliminados = int(datos["eliminados"])
-	nivel_completado = bool(datos["nivel_completado"])
-	salida_secreta = bool(datos["salida_secreta"])
-	secretos_encontrados = {}
-	for sector_idx in datos["secretos_encontrados"]:
-		secretos_encontrados[int(sector_idx)] = true
-	recogidas_obtenidas = int(datos["recogidas_obtenidas"])
-	dano_recibido = float(datos["dano_recibido"])
-	_dano_sector_acumulado = float(datos["dano_sector_acumulado"])
-	_aplastado_acumulado = float(datos["aplastado_acumulado"])
-	escudo = float(datos["escudo"])
-	segundo_aliento_disponible = \
-		bool(datos["segundo_aliento_disponible"])
-	veneno_ticks = int(datos["veneno_ticks"])
-	veneno_dps = float(datos["veneno_dps"])
-	_veneno_acumulado = float(datos["veneno_acumulado"])
-	_ticks_sin_dano = int(datos["ticks_sin_dano"])
-	_secreto_ultimo_aviso = {}
-	for clave in datos.get("secreto_ultimo_aviso", {}):
-		_secreto_ultimo_aviso[int(clave)] = \
-			int(datos["secreto_ultimo_aviso"][clave])
-	_jefe_anunciado = bool(datos["jefe_anunciado"])
-	_siguiente_id = int(datos["siguiente_id"])
-	var mundo_d: Dictionary = datos["mundo"]
-	for clave in mundo_d["puertas"]:
-		var sector_idx := int(clave)
-		if mundo.puertas.has(sector_idx):
-			var puerta: DoorSim = mundo.puertas[sector_idx]
-			var pd2: Dictionary = mundo_d["puertas"][clave]
-			puerta.techo = float(pd2["techo"])
-			puerta.estado = String(pd2["estado"])
-			puerta.temporizador = float(pd2["temporizador"])
-			puerta.modo_cierre = bool(pd2["modo_cierre"])
-			puerta.permanente = bool(pd2["permanente"])
-	for clave in mundo_d["moviles"]:
-		var sector_idx := int(clave)
-		if mundo.moviles.has(sector_idx):
-			var movil: SectorMovil = mundo.moviles[sector_idx]
-			var md: Dictionary = mundo_d["moviles"][clave]
-			movil.suelo = float(md["suelo"])
-			movil.techo = float(md["techo"])
-			movil.estado = String(md["estado"])
-			movil.destino_suelo = float(md["destino_suelo"])
-			movil.destino_techo = float(md["destino_techo"])
-			movil.temporizador = float(md["temporizador"])
-			movil.direccion = int(md["direccion"])
-	mundo.paredes_secretas = {}
-	for clave in mundo_d["paredes_secretas"]:
-		mundo.paredes_secretas[int(clave)] = \
-			float(mundo_d["paredes_secretas"][clave])
-	mundo.visitados = {}
-	for sector_idx in mundo_d["visitados"]:
-		mundo.visitados[int(sector_idx)] = true
-	mundo.sigilos_jugador = \
-		(mundo_d["sigilos_jugador"] as Array).duplicate()
-	mundo.tick_count = int(mundo_d["tick_count"])
-	mundo.eventos_pendientes = []
-	eventos = []
-	_actualizar_jefe_actual()
-	return true
+	return CombatSnapshot.restaurar(self, datos)

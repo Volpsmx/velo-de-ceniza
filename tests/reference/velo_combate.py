@@ -57,28 +57,28 @@ class Rng:
 ARMAS = {
     "daga": {
         "nombre": "Daga de ceniza", "tipo": "cuerpo_a_cuerpo",
-        "dano_min": 12.0, "dano_max": 20.0, "perdigones": 1,
+        "dano_min": 50.0, "dano_max": 60.0, "perdigones": 1,
         "cadencia_ticks": 27, "alcance": 1.9, "dispersion_grados": 0.0,
         "municion": "", "cargador": 0, "recarga_ticks": 0,
         "radio_alerta": 0.0, "velocidad_proyectil": 0.0,
         "radio_area": 0.0, "sprite": "arma_daga_ceniza"},
     "escopeta": {
         "nombre": "Escopeta de trinchera", "tipo": "hitscan",
-        "dano_min": 6.0, "dano_max": 12.0, "perdigones": 7,
-        "cadencia_ticks": 67, "alcance": 60.0, "dispersion_grados": 6.0,
+        "dano_min": 16.0, "dano_max": 20.0, "perdigones": 7,
+        "cadencia_ticks": 67, "alcance": 60.0, "dispersion_grados": 3.5,
         "municion": "cartuchos", "cargador": 6, "recarga_ticks": 96,
-        "radio_alerta": 25.0, "velocidad_proyectil": 0.0,
+        "radio_alerta": 14.0, "velocidad_proyectil": 0.0,
         "radio_area": 0.0, "sprite": "arma_escopeta_trinchera"},
     "ballesta": {
         "nombre": "Ballesta de repetición", "tipo": "hitscan",
-        "dano_min": 18.0, "dano_max": 26.0, "perdigones": 1,
+        "dano_min": 32.0, "dano_max": 40.0, "perdigones": 1,
         "cadencia_ticks": 17, "alcance": 80.0, "dispersion_grados": 0.4,
         "municion": "virotes", "cargador": 12, "recarga_ticks": 72,
         "radio_alerta": 8.0, "velocidad_proyectil": 0.0,
         "radio_area": 0.0, "sprite": "arma_ballesta_repeticion"},
     "cetro": {
         "nombre": "Cetro de cristal", "tipo": "proyectil",
-        "dano_min": 40.0, "dano_max": 40.0, "perdigones": 1,
+        "dano_min": 80.0, "dano_max": 80.0, "perdigones": 1,
         "cadencia_ticks": 43, "alcance": 80.0, "dispersion_grados": 0.0,
         "municion": "cristales", "cargador": 0, "recarga_ticks": 0,
         "radio_alerta": 15.0, "velocidad_proyectil": 18.0,
@@ -100,7 +100,7 @@ ARMAS = {
 }
 ORDEN_ARMAS = ("daga", "escopeta", "ballesta", "cetro", "incensario",
                "canon")
-MUNICION_MAX = {"cartuchos": 60, "virotes": 120, "cristales": 40,
+MUNICION_MAX = {"cartuchos": 100, "virotes": 180, "cristales": 60,
                 "aceite": 200, "nucleos": 20}
 ACEITE_POR_SEGUNDO = 5.0        # consumo del incensario (provisional)
 
@@ -212,11 +212,11 @@ RECOGIDAS = {
     "vida": ("vida", 25.0),
     "armadura_cuero": ("armadura_cuero", 50.0),
     "armadura_placas": ("armadura_placas", 100.0),
-    "municion_cartuchos": ("cartuchos", 12),
-    "municion_virotes": ("virotes", 24),
-    "municion_cristales": ("cristales", 6),
-    "municion_aceite": ("aceite", 50),
-    "municion_nucleos": ("nucleos", 4),
+    "municion_cartuchos": ("cartuchos", 24),
+    "municion_virotes": ("virotes", 36),
+    "municion_cristales": ("cristales", 10),
+    "municion_aceite": ("aceite", 80),
+    "municion_nucleos": ("nucleos", 5),
     "arma_escopeta": ("arma", "escopeta"),
     "arma_ballesta": ("arma", "ballesta"),
     "arma_cetro": ("arma", "cetro"),
@@ -226,11 +226,11 @@ RECOGIDAS = {
     "sigilo_velo": ("sigilo", "velo"),
     "sigilo_ceniza": ("sigilo", "ceniza"),
 }
-MUNICION_AL_RECOGER_ARMA = {"escopeta": ("cartuchos", 12),
-                            "ballesta": ("virotes", 24),
-                            "cetro": ("cristales", 6),
-                            "incensario": ("aceite", 50),
-                            "canon": ("nucleos", 4)}
+MUNICION_AL_RECOGER_ARMA = {"escopeta": ("cartuchos", 24),
+                            "ballesta": ("virotes", 36),
+                            "cetro": ("cristales", 10),
+                            "incensario": ("aceite", 80),
+                            "canon": ("nucleos", 5)}
 
 
 # ------------------------------------------------------------- geometría
@@ -592,7 +592,7 @@ class CombateSim:
         self.vida = VIDA_MAX
         self.armadura = 0.0
         self.tipo_armadura = ""
-        self.municion = {"cartuchos": 24, "virotes": 0, "cristales": 0,
+        self.municion = {"cartuchos": 50, "virotes": 0, "cristales": 0,
                          "aceite": 0, "nucleos": 0}
         self.armas = {"daga": True, "escopeta": True, "ballesta": False,
                       "cetro": False, "incensario": False, "canon": False}
@@ -628,10 +628,16 @@ class CombateSim:
         self._jefe = None
         self._jefe_anunciado = False
         self._siguiente_id = 1
+        enemigos_vistos = {}
         for cosa in compilado["nivel"]["cosas"]:
             if not P.cosa_aparece(cosa, self.dificultad):
                 continue
             tipo = cosa["tipo"]
+            if tipo.startswith("enemigo_"):
+                enemigos_vistos[tipo] = enemigos_vistos.get(tipo, 0) + 1
+                if not P.enemigo_presente(enemigos_vistos[tipo],
+                                          self.dificultad):
+                    continue
             if tipo.startswith("enemigo_") and tipo[8:] in ENEMIGOS:
                 e = Enemigo(tipo[8:], cosa["pos"], cosa["angulo"],
                             self.mundo, self._siguiente_id)

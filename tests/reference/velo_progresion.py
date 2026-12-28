@@ -46,18 +46,18 @@ class Rng:
 # Corona es jugable si se selecciona; su desbloqueo persistente y la
 # reaparición de enemigos en arenas son Fase 5/QA (no implementados).
 DIFICULTADES = {
-    "novicio": {"nombre": "Novicio", "dano_enemigo_mult": 0.7,
-                "reaccion_ticks": 27, "velocidad_mult": 0.9,
-                "enfriamiento_mult": 1.25},
-    "vigia": {"nombre": "Vigía", "dano_enemigo_mult": 1.0,
-              "reaccion_ticks": 18, "velocidad_mult": 1.0,
-              "enfriamiento_mult": 1.0},
-    "verdugo": {"nombre": "Verdugo", "dano_enemigo_mult": 1.3,
-                "reaccion_ticks": 12, "velocidad_mult": 1.08,
-                "enfriamiento_mult": 0.85},
-    "corona": {"nombre": "Corona", "dano_enemigo_mult": 1.6,
-               "reaccion_ticks": 9, "velocidad_mult": 1.15,
-               "enfriamiento_mult": 0.75},
+    "novicio": {"nombre": "Novicio", "dano_enemigo_mult": 0.5,
+                "reaccion_ticks": 45, "velocidad_mult": 0.85,
+                "enfriamiento_mult": 1.7, "fraccion_enemigos": 0.4},
+    "vigia": {"nombre": "Vigía", "dano_enemigo_mult": 0.7,
+              "reaccion_ticks": 36, "velocidad_mult": 0.9,
+              "enfriamiento_mult": 1.4, "fraccion_enemigos": 0.55},
+    "verdugo": {"nombre": "Verdugo", "dano_enemigo_mult": 1.0,
+                "reaccion_ticks": 18, "velocidad_mult": 1.0,
+                "enfriamiento_mult": 1.0, "fraccion_enemigos": 0.75},
+    "corona": {"nombre": "Corona", "dano_enemigo_mult": 1.4,
+               "reaccion_ticks": 12, "velocidad_mult": 1.1,
+               "enfriamiento_mult": 0.85, "fraccion_enemigos": 1.0},
 }
 DIFICULTAD_DEFECTO = "vigia"
 
@@ -73,6 +73,14 @@ def cosa_aparece(cosa, dificultad):
     está vacía, solo en esas dificultades (diseño §9)."""
     lista = cosa.get("dificultades") or []
     return not lista or dificultad in lista
+
+
+def enemigo_presente(n, dificultad):
+    """Fracción uniforme y determinista de enemigos comunes."""
+    fraccion = DIFICULTADES[dificultad_valida(dificultad)][
+        "fraccion_enemigos"]
+    return (math.ceil(n * fraccion - 0.001)
+            > math.ceil((n - 1) * fraccion - 0.001))
 
 
 # ------------------------------------------------------------------ cartas

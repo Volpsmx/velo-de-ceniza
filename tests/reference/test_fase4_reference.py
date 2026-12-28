@@ -169,13 +169,13 @@ class TestEnemigosNuevos(unittest.TestCase):
                 break
         aplicado = de_tipo(eventos, "veneno_aplicado")
         self.assertEqual(len(aplicado), 1)
-        self.assertEqual(aplicado[0]["dps"], 6.0)
+        self.assertAlmostEqual(aplicado[0]["dps"], 4.2)  # 6 x 0.7
         self.assertEqual(aplicado[0]["duracion_ticks"], 150)
         sim.danar_enemigo(enemigo(sim, "arana"), 999.0, "prueba")
         eventos = ticks(sim, 300)
         total = sum(e["dano"] for e in de_tipo(eventos, "veneno_tick"))
-        self.assertAlmostEqual(total, 15.0, places=6)
-        self.assertAlmostEqual(sim.vida, 85.0, places=6)
+        self.assertAlmostEqual(total, 10.5, places=6)
+        self.assertAlmostEqual(sim.vida, 89.5, places=6)
         self.assertEqual(sim.veneno_ticks, 0)
         self.assertTrue(de_tipo(eventos, "veneno_termina"))
 
@@ -234,7 +234,7 @@ class TestEnemigosNuevos(unittest.TestCase):
         self.assertGreaterEqual(altura_max, 2.0)
         self.assertTrue(de_tipo(eventos, "cuervo_prepara_picado"))
         self.assertTrue(de_tipo(eventos, "cuervo_picado_inicio"))
-        self.assertAlmostEqual(sim.vida, 88.0, places=6)
+        self.assertAlmostEqual(sim.vida, 91.6, places=6)  # 12 x 0.7
 
     def test_cuervo_picado_esquivable(self):
         sim = sim_con([cosa("enemigo_cuervo", (12, 8), 180)])
@@ -258,11 +258,11 @@ class TestEnemigosNuevos(unittest.TestCase):
             sim.tick({})
             if sim.vida < 100.0:
                 break
-        self.assertAlmostEqual(sim.vida, 70.0, places=6)  # hacha 30
+        self.assertAlmostEqual(sim.vida, 79.0, places=6)  # hacha 30 x 0.7
 
     def test_alerta_vista_y_sonido_nuevos(self):
         # de espaldas no despierta por vista; el ruido sí
-        sim = sim_con([cosa("enemigo_arana", (20, 8), 0)])
+        sim = sim_con([cosa("enemigo_arana", (14, 8), 0)])
         eventos = ticks(sim, 30)
         self.assertEqual(enemigo(sim, "arana").estado, "dormido")
         sim.arma.actual = "escopeta"
@@ -321,7 +321,7 @@ class TestJefePortero(unittest.TestCase):
         prepara = de_tipo(eventos, "jefe_prepara_golpe")
         self.assertEqual(len(prepara), 1)
         self.assertAlmostEqual(prepara[0]["radio"], 3.8)
-        self.assertAlmostEqual(sim.vida, 60.0, places=6)  # fase 1: 40
+        self.assertAlmostEqual(sim.vida, 72.0, places=6)  # fase 1: 40 x 0.7
         # fase 3: daño 50, preparación 36 ticks
         jefe = enemigo(sim, "portero")
         sim.danar_enemigo(jefe, 700.0, "prueba")
@@ -336,7 +336,7 @@ class TestJefePortero(unittest.TestCase):
             eventos.extend(sim.tick({}))
             if de_tipo(eventos, "golpe_area"):
                 break
-        self.assertAlmostEqual(sim.vida, 50.0, places=6)
+        self.assertAlmostEqual(sim.vida, 65.0, places=6)  # 50 x 0.7
 
     def test_muerte_jefe(self):
         sim = self._sim_jefe()
@@ -371,11 +371,11 @@ class TestDificultades(unittest.TestCase):
                          "vigia")
 
     def test_dano_enemigo_escalado_exacto(self):
-        # hacha 30 escalada: 21 / 30 / 39 / 48
-        for dificultad, vida_esperada in (("novicio", 79.0),
-                                          ("vigia", 70.0),
-                                          ("verdugo", 61.0),
-                                          ("corona", 52.0)):
+        # hacha 30 escalada: 15 / 21 / 30 / 42
+        for dificultad, vida_esperada in (("novicio", 85.0),
+                                          ("vigia", 79.0),
+                                          ("verdugo", 70.0),
+                                          ("corona", 58.0)):
             sim = sim_con([cosa("enemigo_verdugo", (4, 8), 180)],
                           dificultad=dificultad)
             for _ in range(300):
@@ -386,8 +386,8 @@ class TestDificultades(unittest.TestCase):
                                    msg=dificultad)
 
     def test_reaccion_por_dificultad(self):
-        for dificultad, reaccion in (("novicio", 27), ("vigia", 18),
-                                     ("verdugo", 12), ("corona", 9)):
+        for dificultad, reaccion in (("novicio", 45), ("vigia", 36),
+                                     ("verdugo", 18), ("corona", 12)):
             sim = sim_con([cosa("enemigo_acolito", (12, 8), 180)],
                           dificultad=dificultad)
             sim.tick({})
@@ -467,7 +467,7 @@ class TestEfectosCartas(unittest.TestCase):
         danos = []
         for cartas in ([], ["escopeta_consagrada"]):
             sim = self._sim_carta(
-                cartas, [cosa("enemigo_brumol", (6, 8), 0)])
+                cartas, [cosa("enemigo_centinela", (6, 8), 0)])
             sim.arma.actual = "escopeta"
             eventos = sim.tick({"yaw": 0.0, "disparar": True})
             danos.append(sum(e["dano"] for e in
@@ -514,12 +514,12 @@ class TestEfectosCartas(unittest.TestCase):
         sim = self._sim_carta(
             ["bolsillos_hondos"],
             [cosa("municion_cartuchos", (2, 8))])
-        self.assertEqual(sim.municion["cartuchos"], 36)  # 24 + 12
+        self.assertEqual(sim.municion["cartuchos"], 62)  # 50 + 12 de la carta
         self.assertEqual(sim.municion["virotes"], 24)
         self.assertEqual(sim.municion["nucleos"], 2)
-        sim.municion["cartuchos"] = 85
+        sim.municion["cartuchos"] = 140
         ticks(sim, 2)
-        self.assertEqual(sim.municion["cartuchos"], 90)  # tope 60x1,5
+        self.assertEqual(sim.municion["cartuchos"], 150)  # tope 100x1,5
 
     def test_filo_largo_alcance_daga(self):
         for cartas, golpea in (([], False), (["filo_largo"], True)):

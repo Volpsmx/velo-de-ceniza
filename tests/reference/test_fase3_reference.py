@@ -53,7 +53,7 @@ class TestEspecialesE1M1(unittest.TestCase):
         self.assertEqual(comp["avisos"], [])
         self.assertEqual(comp["secretos_total"], 2)
         sim = C.CombateSim(comp)
-        self.assertEqual(len(sim.enemigos), 16)
+        self.assertEqual(len(sim.enemigos), 11)  # Vigía: 55 %
         especiales = {ld["especial"] for ld in comp["nivel"]["linedefs"]}
         self.assertTrue({"puerta", "puerta_sigilo", "puerta_cierre",
                          "ascensor", "plataforma", "techo_trampa",
@@ -216,7 +216,7 @@ class TestEspecialesE1M1(unittest.TestCase):
         fin = [e for e in eventos if e["tipo"] == "nivel_completado"]
         self.assertEqual(len(fin), 1)
         est = fin[0]["estadisticas"]
-        self.assertEqual(est["enemigos_total"], 16)
+        self.assertEqual(est["enemigos_total"], 11)
         self.assertEqual(est["secretos_total"], 2)
         self.assertIn("precision_pct", est)
         # tras completar, la simulación se congela

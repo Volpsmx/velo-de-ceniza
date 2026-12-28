@@ -1,5 +1,17 @@
 # CHANGELOG — VELO DE CENIZA
 
+## [Sin publicar] — balance
+
+- Escopeta: enemigos comunes caen de un tiro a corta y media
+  distancia (16–20 por perdigón, dispersión 3.5°, alerta 14 m).
+- Daga: 50–60 (uno o dos golpes a los comunes). Ballesta 32–40,
+  cetro 80. Los jefes también reciben este daño.
+- Más munición: 50 cartuchos al empezar, tope 100 y recogidas mayores.
+- Menos enemigos comunes por dificultad: Novicio 40 %, Vigía 55 %,
+  Verdugo 75 %, Corona 100 % (mínimo uno de cada tipo por nivel).
+- Todas las dificultades pegan y reaccionan más suave.
+- Arena: ya no sale repetido el botón «Menú principal».
+
 ## 1.0.0 — Fase 6: QA y entrega final (2026-12-25)
 - Campaña completa simulada en cadena (24 niveles, 4 jefes, 4
   salidas secretas) en Novicio y Vigía; Verdugo/Corona parciales

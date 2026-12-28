@@ -2,7 +2,7 @@
 
 ## Arquitectura
 
-Godot 4.2.2, GDScript tipado, GL Compatibility, tick determinista de
+Godot 4.2.2 o posterior (probado en 4.2.2 y 4.6), GDScript tipado, GL Compatibility, tick determinista de
 60 Hz desacoplado del render. Separación lógica / presentación /
 datos: la simulación no sabe dibujar; niveles, armas, enemigos,
 cartas y reliquias son tablas de datos.
@@ -29,6 +29,20 @@ validador de cada fase comprueba el espejo campo a campo donde
 aplica. Formato de nivel y autoría: `docs/11-autoria-niveles.md`.
 
 ## Pruebas
+
+### Sobre el juego real (Godot)
+
+```bash
+# Abre main.tscn, carga los niveles, recorre menús y catálogo
+godot --headless --path . res://tests/godot/prueba_niveles.tscn
+# Huella del comportamiento de la simulación (tarda varios minutos).
+# Corre antes y después de refactorizar: el TOTAL no debe cambiar.
+godot --headless --path . --script res://tests/godot/huella.gd
+```
+
+Las suites de abajo prueban el **espejo Python**, no el GDScript.
+`tools/validate_fase1.py` a `validate_fase5.py` son compuertas
+históricas de cada fase y hoy fallan por la versión esperada.
 
 ```bash
 # Validación final completa (auditoría, suites, fuzzing, campaña

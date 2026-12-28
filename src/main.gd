@@ -53,75 +53,6 @@ const NOMBRES_DIFICULTAD := {
 	"novicio": "Novicio", "vigia": "Vigía",
 	"verdugo": "Verdugo", "corona": "Corona",
 }
-const RUTAS_CATALOGO_PROGRESION: Array[String] = [
-	"res://src/progression/progression_catalog.gd",
-]
-# Respaldo de presentación si el catálogo real aún no existe: ids del
-# contrato, nombres/descripciones de docs/01 §8 donde existen y
-# cualitativos en el resto (sin magnitudes inventadas).
-const CARTAS_RESPALDO := {
-	"escopeta_consagrada": {"nombre": "Escopeta consagrada",
-		"descripcion": "+25 % de daño de escopeta el próximo nivel.",
-		"rareza": "rara"},
-	"pasos_silenciosos": {"nombre": "Pasos silenciosos",
-		"descripcion": "Radio de alerta de tus armas −50 % el próximo nivel.",
-		"rareza": "comun"},
-	"piel_piedra": {"nombre": "Piel de piedra",
-		"descripcion": "+50 de armadura al empezar el próximo nivel.",
-		"rareza": "comun"},
-	"ojo_vigia": {"nombre": "Ojo del Vigía",
-		"descripcion": "Los secretos cercanos suenan el próximo nivel.",
-		"rareza": "rara"},
-	"manos_rapidas": {"nombre": "Manos rápidas",
-		"descripcion": "Recarga −30 % el próximo nivel.",
-		"rareza": "comun"},
-	"sangre_vigia": {"nombre": "Sangre del Vigía",
-		"descripcion": "Vida máxima +25 y curación de 25 el próximo nivel.",
-		"rareza": "rara"},
-	"bolsillos_hondos": {"nombre": "Bolsillos hondos",
-		"descripcion": "Munición máxima +50 % y munición extra al empezar el próximo nivel.",
-		"rareza": "comun"},
-	"filo_largo": {"nombre": "Filo largo",
-		"descripcion": "La daga alcanza más lejos el próximo nivel.",
-		"rareza": "comun"},
-	"corazon_brasa": {"nombre": "Corazón de brasa",
-		"descripcion": "Recibes −15 % de daño el próximo nivel.",
-		"rareza": "rara"},
-	"velo_ligero": {"nombre": "Velo ligero",
-		"descripcion": "Te mueves más rápido el próximo nivel.",
-		"rareza": "comun"},
-	"punteria_firme": {"nombre": "Puntería firme",
-		"descripcion": "Menos dispersión al disparar el próximo nivel.",
-		"rareza": "rara"},
-	"segundo_aliento": {"nombre": "Segundo aliento",
-		"descripcion": "Si caes el próximo nivel, revives una vez con 50 de vida.",
-		"rareza": "epica"},
-}
-const RELIQUIAS_RESPALDO := {
-	"corazon_piedra": {"nombre": "Corazón de piedra",
-		"descripcion": "Vida máxima 125, permanente.", "rareza": "epica"},
-	"filo_ceniza": {"nombre": "Filo de ceniza",
-		"descripcion": "La daga envenena, permanente.", "rareza": "rara"},
-	"campana_vigia": {"nombre": "Campana de vigía",
-		"descripcion": "Enemigos dormidos visibles en el automapa.",
-		"rareza": "rara"},
-	"frasco_antiveneno": {"nombre": "Frasco antiveneno",
-		"descripcion": "Inmunidad al veneno, permanente.",
-		"rareza": "comun"},
-	"escudo_umbral": {"nombre": "Escudo del umbral",
-		"descripcion": "Escudo de 20 puntos que se regenera, permanente.",
-		"rareza": "epica"},
-	"moneda_cuervo": {"nombre": "Moneda del cuervo",
-		"descripcion": "Los caídos dejan más botín, permanente.",
-		"rareza": "rara"},
-	"manto_ceniza": {"nombre": "Manto de ceniza",
-		"descripcion": "Los enemigos te ven a −30 % de distancia, permanente.",
-		"rareza": "rara"},
-	"ojo_explorador": {"nombre": "Ojo explorador",
-		"descripcion": "Radio de recogida ×2 y secretos cercanos audibles, permanente.",
-		"rareza": "comun"},
-}
-
 enum Estado { MENU, JUGANDO, PAUSA, ELECCION, FIN }
 
 var _sim: CombatSim
@@ -161,8 +92,6 @@ var _destino_tras_eleccion := 1
 var _jefe_derrotado := false
 var _totales: Dictionary = {}
 var _ultima_carga: Dictionary = {}
-var _script_progresion: GDScript = null
-var _datos_cache: Dictionary = {}
 # Fase 5: campaña, perfil, guardado, ajustes y audio.
 var _guardado: SaveManager
 var _perfil: Dictionary = {}
@@ -339,57 +268,16 @@ func _preparar_nivel(params: Dictionary) -> Dictionary:
 	return {"ok": true, "codigo": "", "detalle": ""}
 
 
-## CombatSim del contrato Fase 4 con 5 argumentos; si la lógica
-## paralela aún expone la firma Fase 3, se construye con los que
-## tenga y se fijan dificultad/progresión si existen propiedades.
 func _crear_sim(compilado: Dictionary, semilla: int,
 		progresion: Dictionary, estado_jugador: Dictionary) \
 		-> CombatSim:
-	var script: GDScript = load("res://src/combat/combat_sim.gd")
-	var argumentos := 2
-	if script != null:
-		for metodo in script.get_script_method_list():
-			if String(metodo.get("name", "")) == "_init":
-				argumentos = (metodo.get("args", []) as Array).size()
-	var sim: CombatSim
-	if argumentos >= 5:
-		sim = CombatSim.new(compilado, semilla, _dificultad,
-			progresion, estado_jugador)
-	elif argumentos == 4:
-		sim = CombatSim.new(compilado, semilla, _dificultad, progresion)
-	elif argumentos == 3:
-		sim = CombatSim.new(compilado, semilla, _dificultad)
-	else:
-		sim = CombatSim.new(compilado, semilla)
-	if argumentos < 5:
-		_fijar_si_existe(sim, "dificultad", _dificultad)
-		_fijar_si_existe(sim, "progresion", progresion)
-		_fijar_si_existe(sim, "estado_jugador", estado_jugador)
-	return sim
-
-
-func _fijar_si_existe(objeto: Object, propiedad: String,
-		valor: Variant) -> void:
-	for definicion in objeto.get_property_list():
-		if String(definicion.get("name", "")) == propiedad:
-			objeto.set(propiedad, valor)
-			return
+	return CombatSim.new(compilado, semilla, _dificultad,
+		progresion, estado_jugador)
 
 
 func _exportar_estado() -> Dictionary:
-	if _sim != null and _sim.has_method("exportar_estado_jugador"):
-		var estado: Variant = _sim.call("exportar_estado_jugador")
-		if estado is Dictionary:
-			return (estado as Dictionary).duplicate(true)
-	if _sim == null:
-		return {}
-	# Respaldo con la firma Fase 3: mismo contenido esperable.
-	return {"vida": _sim.vida, "armadura": _sim.armadura,
-		"tipo_armadura": _sim.tipo_armadura,
-		"municion": _sim.municion.duplicate(),
-		"armas": _sim.armas.duplicate(),
-		"arma_actual": _sim.arma_actual,
-		"sigilos": _sim.sigilos.duplicate()}
+	return {} if _sim == null \
+		else _sim.exportar_estado_jugador().duplicate(true)
 
 
 ## Entrar a jugar un nivel; si la carga falla, pantalla de error con
@@ -659,12 +547,7 @@ func _completar_nivel(salida_secreta: bool) -> void:
 		_hud.mostrar_fin("ARENA LIMPIA",
 			_detalle_estadisticas(est)
 			+ "\nLa catedral respira. Por ahora.",
-			[["reintentar", "Reintentar arena"],
-				["volver", "Volver al episodio"
-					if not _retorno_episodio.is_empty()
-					else "Menú principal"],
-				["menu", "Menú principal"],
-				["salir", "Salir"]])
+			_acciones_arena())
 		return
 	_acumular_totales(est)
 	EventBus.level_finished.emit(_episodio, _nivel_num, est)
@@ -727,13 +610,12 @@ func _morir() -> void:
 		acciones.append(["episodio",
 			"Reiniciar episodio (E%dM1, %%s)" % _episodio
 			% NOMBRES_DIFICULTAD[_dificultad]])
-	acciones.append(["volver" if _modo_arena else "arena",
-		("Volver al episodio"
-			if not _retorno_episodio.is_empty()
-			else "Menú principal") if _modo_arena
-		else "Arena de combate"])
-	acciones.append(["menu", "Menú principal"])
-	acciones.append(["salir", "Salir"])
+	if _modo_arena:
+		acciones = _acciones_arena()
+	else:
+		acciones.append(["arena", "Arena de combate"])
+		acciones.append(["menu", "Menú principal"])
+		acciones.append(["salir", "Salir"])
 	_hud.mostrar_fin("HAS CAÍDO",
 		_detalle_estadisticas(est)
 		+ "\nLa ceniza te reclama. Reintentar conserva las cartas "
@@ -797,13 +679,11 @@ func _on_eleccion(id: String, tipo: String) -> void:
 	_fijar_estado(Estado.FIN)
 	# Aplicar con el catálogo real: respeta topes, no repite
 	# reliquias y la recompensa sustituta cura de verdad.
-	var script := _script_catalogo()
-	if script != null and id != "":
-		var resultado: Variant = script.call("aplicar_eleccion",
+	if id != "":
+		var resultado := ProgressionCatalog.aplicar_eleccion(
 			{"cartas_activas": [], "reliquias": _reliquias.duplicate()},
 			id, _estado_salida.duplicate(true))
-		if resultado is Dictionary \
-				and not (resultado as Dictionary).is_empty():
+		if not resultado.is_empty():
 			var prog: Dictionary = resultado["progresion"]
 			_reliquias = (prog["reliquias"] as Array).duplicate()
 			_estado_salida = (resultado["estado_jugador"]
@@ -835,103 +715,31 @@ func _on_eleccion(id: String, tipo: String) -> void:
 		_estado_salida, cartas_siguientes, _reliquias))
 
 
+## Botones de fin de arena: "Volver al episodio" solo si hay uno.
+func _acciones_arena() -> Array:
+	var acciones: Array = [["reintentar", "Reintentar arena"]]
+	if not _retorno_episodio.is_empty():
+		acciones.append(["volver", "Volver al episodio"])
+	acciones.append(["menu", "Menú principal"])
+	acciones.append(["salir", "Salir"])
+	return acciones
+
+
 # ------------------------------------------- catálogo de progresión
 
-func _script_catalogo() -> GDScript:
-	if _script_progresion != null:
-		return _script_progresion
-	for ruta in RUTAS_CATALOGO_PROGRESION:
-		if ResourceLoader.exists(ruta):
-			_script_progresion = load(ruta)
-			return _script_progresion
-	return null
-
-
-func _constante_catalogo(nombre: String) -> Variant:
-	var script := _script_catalogo()
-	if script == null:
-		return null
-	var constantes: Dictionary = script.get_script_constant_map()
-	return constantes.get(nombre, null)
-
-
-## Normaliza CARTAS/RELIQUIAS reales (dict id->datos o array de
-## dicts con id) sobre el respaldo de presentación. Devuelve
-## {datos, ids_reales}: si el catálogo real existe, las ofertas
-## salen solo de sus ids; el respaldo solo da nombres a ids sueltos.
-func _datos_progresion(tipo: String) -> Dictionary:
-	if _datos_cache.has(tipo):
-		return _datos_cache[tipo]
-	var respaldo: Dictionary = CARTAS_RESPALDO if tipo == "carta" \
-		else RELIQUIAS_RESPALDO
-	var datos: Dictionary = respaldo.duplicate(true)
-	var ids_reales: Array = []
-	var crudo: Variant = _constante_catalogo(
-		"CARTAS" if tipo == "carta" else "RELIQUIAS")
-	if crudo is Dictionary:
-		for id in crudo:
-			if crudo[id] is Dictionary:
-				datos[String(id)] = crudo[id]
-				ids_reales.append(String(id))
-	elif crudo is Array:
-		for entrada in crudo:
-			if entrada is Dictionary and entrada.has("id"):
-				datos[String(entrada["id"])] = entrada
-				ids_reales.append(String(entrada["id"]))
-	var resultado := {"datos": datos, "ids_reales": ids_reales}
-	if _script_catalogo() != null:
-		_datos_cache[tipo] = resultado
-	return resultado
+## Datos de una carta, reliquia o de la recompensa sustituta.
+## Fuente única: ProgressionCatalog.
+func _datos_progresion(id: String, tipo: String) -> Dictionary:
+	if id == String(ProgressionCatalog.RECOMPENSA_SUSTITUTA["id"]):
+		return ProgressionCatalog.RECOMPENSA_SUSTITUTA
+	var catalogo: Dictionary = ProgressionCatalog.CARTAS \
+		if tipo == "carta" else ProgressionCatalog.RELIQUIAS
+	return catalogo.get(id, {})
 
 
 func _nombre_progresion(id: String, tipo: String) -> String:
-	var datos: Dictionary = _datos_progresion(tipo)["datos"]
-	var entrada: Dictionary = datos.get(id, {})
-	return String(entrada.get("nombre",
+	return String(_datos_progresion(id, tipo).get("nombre",
 		id.replace("_", " ").capitalize()))
-
-
-## Llama a ofrecer_cartas/ofrecer_reliquias reales adaptándose a su
-## aridad; si no existen o devuelven algo inválido, elección
-## determinista por semilla entre los ids disponibles.
-func _elegir_desde_catalogo(funcion: String, argumentos: Array,
-		tipo: String, excluidas: Array, semilla: int) -> Array:
-	var script := _script_catalogo()
-	if script != null:
-		for metodo in script.get_script_method_list():
-			if String(metodo.get("name", "")) == funcion:
-				var aridad := (metodo.get("args", []) as Array).size()
-				var resultado: Variant = script.callv(funcion,
-					argumentos.slice(0, mini(aridad,
-						argumentos.size())))
-				var validos := _ids_validos(resultado, excluidas)
-				if not validos.is_empty():
-					return validos.slice(0, 3)
-	var info := _datos_progresion(tipo)
-	var pool: Array = info["ids_reales"] \
-		if not (info["ids_reales"] as Array).is_empty() \
-		else (info["datos"] as Dictionary).keys()
-	pool = pool.filter(func(id: Variant) -> bool:
-		return String(id) not in excluidas)
-	var rng := RandomNumberGenerator.new()
-	rng.seed = semilla
-	for i in range(pool.size() - 1, 0, -1):
-		var j := rng.randi_range(0, i)
-		var temporal: Variant = pool[i]
-		pool[i] = pool[j]
-		pool[j] = temporal
-	return pool.slice(0, mini(3, pool.size()))
-
-
-func _ids_validos(resultado: Variant, excluidas: Array) -> Array:
-	var validos: Array = []
-	if resultado is Array:
-		for id in resultado:
-			var texto := String(id)
-			if texto != "" and texto not in validos \
-					and texto not in excluidas:
-				validos.append(texto)
-	return validos
 
 
 func _elegir_cartas(nivel_destino: int) -> Array:
@@ -942,8 +750,8 @@ func _elegir_cartas(nivel_destino: int) -> Array:
 	# parte de progresión sin cartas, con las reliquias poseídas.
 	var estado := {"cartas_activas": [],
 		"reliquias": _reliquias.duplicate()}
-	return _elegir_desde_catalogo("ofrecer_cartas",
-		[semilla, nivel_destino, estado], "carta", [], semilla)
+	return ProgressionCatalog.ofrecer_cartas(semilla, nivel_destino,
+		estado)
 
 
 func _elegir_reliquias() -> Array:
@@ -951,17 +759,14 @@ func _elegir_reliquias() -> Array:
 		+ DIFICULTADES.find(_dificultad) * 17
 	var estado := {"cartas_activas": [],
 		"reliquias": _reliquias.duplicate()}
-	return _elegir_desde_catalogo("ofrecer_reliquias",
-		[semilla, 5, estado], "reliquia",
-		_reliquias.duplicate(), semilla)
+	return ProgressionCatalog.ofrecer_reliquias(semilla, 5, estado)
 
 
 func _opciones(ids: Array, tipo: String) -> Array:
-	var datos: Dictionary = _datos_progresion(tipo)["datos"]
 	var opciones: Array = []
 	for id in ids:
 		var texto_id := String(id)
-		var entrada: Dictionary = datos.get(texto_id, {})
+		var entrada := _datos_progresion(texto_id, tipo)
 		var ruta_icono := "res://assets/ui/%s_%s.png" % [tipo, texto_id]
 		opciones.append({
 			"id": texto_id,

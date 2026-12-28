@@ -113,7 +113,7 @@ class TestArmas(unittest.TestCase):
         self.assertEqual(len(C.ARMAS), 6)
         self.assertEqual(C.ARMAS["daga"]["radio_alerta"], 0.0)
         self.assertEqual(C.ARMAS["escopeta"]["perdigones"], 7)
-        self.assertEqual(C.ARMAS["escopeta"]["radio_alerta"], 25.0)
+        self.assertEqual(C.ARMAS["escopeta"]["radio_alerta"], 14.0)
         self.assertEqual(C.ARMAS["ballesta"]["radio_alerta"], 8.0)
         self.assertEqual(C.ARMAS["canon"]["radio_alerta"], 40.0)
         self.assertEqual(C.ARMAS["canon"]["dano_max"], 120.0)
@@ -146,7 +146,7 @@ class TestArmas(unittest.TestCase):
         ticks(sim, 100, {"yaw": 0.0})
         self.assertEqual(sim.arma.estado, "reposo")
         self.assertEqual(sim.arma.cargadores["escopeta"], 6)
-        self.assertEqual(sim.municion["cartuchos"], 24 - 6)
+        self.assertEqual(sim.municion["cartuchos"], 50 - 6)
 
     def test_cambio_arma_21_ticks(self):
         sim = sim_dos_salas()
@@ -291,7 +291,7 @@ class TestEnemigos(unittest.TestCase):
                 break
         self.assertTrue(any(ev["tipo"] == "enemigo_prepara_ataque"
                             for ev in eventos))
-        self.assertAlmostEqual(sim.vida, 70.0, delta=0.01)
+        self.assertAlmostEqual(sim.vida, 79.0, delta=0.01)
 
     def test_separacion_sin_solape(self):
         sim = C.CombateSim(arena())
@@ -370,7 +370,7 @@ class TestArenaCompletable(unittest.TestCase):
         comp = arena()
         self.assertEqual(comp["avisos"], [])
         sim = C.CombateSim(comp)
-        self.assertEqual(len(sim.enemigos), 9)
+        self.assertEqual(len(sim.enemigos), 7)  # Vigía: 55 %
         tipos = {e.tipo for e in sim.enemigos}
         self.assertEqual(tipos, {"acolito", "brumol", "sombraulla",
                                  "centinela"})
@@ -457,7 +457,7 @@ class TestArenaCompletable(unittest.TestCase):
         self.assertTrue(sim.completado,
                         "bot no completó: %s" % sim.estado_resumen())
         self.assertFalse(sim.muerto)
-        self.assertEqual(sim.eliminados, 9)
+        self.assertEqual(sim.eliminados, 7)
 
     def test_determinismo_combate(self):
         def correr():

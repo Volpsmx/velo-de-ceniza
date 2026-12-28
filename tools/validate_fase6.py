@@ -25,17 +25,17 @@ import argparse
 import hashlib
 import os
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
 import zipfile
 
 RAIZ = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-ZIP_FINAL = os.path.join(os.path.dirname(RAIZ), "your_files",
-                         "velo-de-ceniza_v1.0.zip")
-GODOT = os.path.expanduser(
-    "~/workspace/tools/godot-4.2.2/"
-    "Godot_v4.2.2-stable_linux.x86_64")
+# Rutas configurables: VELO_ZIP (paquete final, opcional) y GODOT.
+ZIP_FINAL = os.environ.get("VELO_ZIP") or os.path.join(
+    os.path.dirname(RAIZ), "your_files", "velo-de-ceniza_v1.0.zip")
+GODOT = os.environ.get("GODOT") or shutil.which("godot") or ""
 
 fallos = []
 total = 0
@@ -157,9 +157,12 @@ def main():
         comprobar(rc == 0, "fuzzing con violaciones")
 
     # --- zip final: contenido exacto + Godot desde extracción limpia ---
-    comprobar(os.path.isfile(ZIP_FINAL),
-              "falta el paquete final " + ZIP_FINAL)
-    if os.path.isfile(ZIP_FINAL):
+    if not os.path.isfile(ZIP_FINAL):
+        if os.environ.get("VELO_ZIP"):
+            comprobar(False, "falta el paquete final " + ZIP_FINAL)
+        else:
+            print("AVISO: sin zip final; se omite su comparación")
+    else:
         esperados = archivos_paquete()
         with zipfile.ZipFile(ZIP_FINAL) as z:
             nombres = sorted(n for n in z.namelist()
@@ -189,27 +192,30 @@ def main():
             print("zip v1.0: %d archivos, %.2f MiB" % (
                 len(nombres),
                 os.path.getsize(ZIP_FINAL) / 1048576.0))
-        comprobar(os.path.isfile(GODOT), "Godot no encontrado")
-        if os.path.isfile(GODOT):
-            with tempfile.TemporaryDirectory(
-                    dir=os.path.expanduser("~/workspace")) as tmp:
+
+    # --- Godot real sobre una copia limpia del proyecto ---
+    comprobar(os.path.isfile(GODOT),
+              "Godot no encontrado (define la variable GODOT)")
+    if os.path.isfile(GODOT):
+        with tempfile.TemporaryDirectory() as tmp:
+            copia = os.path.join(tmp, "proyecto")
+            if os.path.isfile(ZIP_FINAL):
                 with zipfile.ZipFile(ZIP_FINAL) as z:
-                    z.extractall(tmp)
-                for godot_args in (
-                        ["--headless", "--path", tmp, "--import",
-                         "--audio-driver", "Dummy"],
-                        ["--headless", "--path", tmp,
-                         "--quit-after", "180",
-                         "--audio-driver", "Dummy"]):
-                    rc, salida = correr([GODOT] + godot_args,
-                                        timeout=600)
-                    comprobar(rc == 0,
-                              "Godot %s exit %d" % (godot_args[2], rc))
-                    comprobar("SCRIPT ERROR" not in salida,
-                              "Godot %s con errores de script"
-                              % godot_args[2])
-                print("Godot headless desde zip: importación + 180 "
-                      "frames sin errores de script")
+                    z.extractall(copia)
+            else:
+                shutil.copytree(RAIZ, copia, ignore=shutil.ignore_patterns(
+                    ".godot", ".git", "__pycache__"))
+            for nombre, godot_args in (
+                    ("importación", ["--import"]),
+                    ("prueba de niveles",
+                     ["res://tests/godot/prueba_niveles.tscn"])):
+                rc, salida = correr(
+                    [GODOT, "--headless", "--path", copia,
+                     "--audio-driver", "Dummy"] + godot_args,
+                    timeout=900)
+                comprobar(rc == 0, "Godot %s exit %d" % (nombre, rc))
+                comprobar("SCRIPT ERROR" not in salida,
+                          "Godot %s con errores de script" % nombre)
 
     print("validate_fase6: %d comprobaciones, %d fallos"
           % (total, len(fallos)))

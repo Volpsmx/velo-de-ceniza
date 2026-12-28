@@ -8,6 +8,16 @@ extends Node3D
 ## las anclas (sector, suelo/techo) de cada vértice. Solo lee estado.
 
 const RUTA_TEXTURAS := "res://assets/textures/%s.png"
+const SHADER_MURO := preload("res://src/render/muro_piedra.gdshader")
+# Molduras y pilastras: solo adorno, sin colisión. Sobresalen menos
+# que el radio del jugador para que nunca atraviesen la cámara.
+const ZOCALO_ALTO := 0.28
+const CORNISA_ALTO := 0.22
+const MOLDURA_FONDO := 0.20
+const PILASTRA_LADO := 0.34
+const PILASTRA_PASO := 4.0
+const TEX_MOLDURA := "marmol_agrietado"
+const TEX_PILASTRA := "muro_oscuro"
 const COLORES_RESPALDO := {
 	"piedra_catedral": Color(0.32, 0.30, 0.34),
 	"muro_oscuro": Color(0.16, 0.15, 0.18),
@@ -28,6 +38,7 @@ var _tris_dinamicos: Array = []
 var _nodos_dinamicos: Dictionary = {}  # textura -> MeshInstance3D
 var _firma_dinamica: String = ""
 var _nivel: Dictionary = {}
+var _adornos_secretos: Dictionary = {}  # linedef -> Node3D
 
 
 func construir(compilado: Dictionary, mundo: WorldModel) -> void:
@@ -53,6 +64,7 @@ func construir(compilado: Dictionary, mundo: WorldModel) -> void:
 		add_child(nodo)
 		_nodos_dinamicos[textura] = nodo
 	_firma_dinamica = _firma(mundo)
+	_construir_adornos(compilado["mallas"])
 	# antorchas: luz cálida puntual con presupuesto fijo
 	for cosa in compilado["nivel"]["cosas"]:
 		if cosa["tipo"] == "antorcha":
@@ -86,6 +98,9 @@ func _firma(mundo: WorldModel) -> String:
 ## Reconstruye las mallas dinámicas si cambió alguna altura o luz.
 ## Nombre histórico de la Fase 1; cubre todos los especiales.
 func actualizar_puertas(mundo: WorldModel) -> void:
+	for linedef in _adornos_secretos:
+		_adornos_secretos[linedef].visible = \
+			float(mundo.paredes_secretas.get(linedef, 0.0)) <= 0.0
 	var firma := _firma(mundo)
 	if firma == _firma_dinamica:
 		return
@@ -117,6 +132,7 @@ func _malla(tris: Array, mundo: WorldModel) -> ArrayMesh:
 	var normales := PackedVector3Array()
 	var uvs := PackedVector2Array()
 	var colores := PackedColorArray()
+	var contacto := PackedVector2Array()
 	for tri in tris:
 		var p: Array = []
 		for v in tri["verts"]:
@@ -138,10 +154,15 @@ func _malla(tris: Array, mundo: WorldModel) -> ArrayMesh:
 		var normal: Vector3 = (p[1] - p[0]).cross(p[2] - p[0])
 		normal = normal.normalized() if normal.length() > 0.0 \
 			else Vector3.UP
+		var es_muro := absf(normal.y) < 0.5
+		var base_y: float = minf(p[0].y, minf(p[1].y, p[2].y))
+		var tope_y: float = maxf(p[0].y, maxf(p[1].y, p[2].y))
 		for k in tri["verts"].size():
 			var v: Dictionary = tri["verts"][k]
 			vertices.append(p[k])
 			normales.append(normal)
+			contacto.append(Vector2(p[k].y - base_y, tope_y - p[k].y)
+				if es_muro else Vector2(99.0, 99.0))
 			uvs.append(v["uv"])
 			var l: float = v["luz"]
 			if mundo != null and tri["sector"] >= 0:
@@ -159,6 +180,7 @@ func _malla(tris: Array, mundo: WorldModel) -> ArrayMesh:
 	arrays[Mesh.ARRAY_NORMAL] = normales
 	arrays[Mesh.ARRAY_TEX_UV] = uvs
 	arrays[Mesh.ARRAY_COLOR] = colores
+	arrays[Mesh.ARRAY_TEX_UV2] = contacto
 	var malla := ArrayMesh.new()
 	malla.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
 	return malla
@@ -172,27 +194,136 @@ func _instancia(tris: Array, textura: String,
 	return instancia
 
 
-func _material(textura: String) -> StandardMaterial3D:
+func _material(textura: String) -> ShaderMaterial:
 	if _materiales.has(textura):
 		return _materiales[textura]
-	var mat := StandardMaterial3D.new()
-	mat.vertex_color_use_as_albedo = true
+	var mat := ShaderMaterial.new()
+	mat.shader = SHADER_MURO
 	var ruta := RUTA_TEXTURAS % textura
 	if ResourceLoader.exists(ruta):
-		mat.albedo_texture = load(ruta)
+		mat.set_shader_parameter("textura", load(ruta))
 	else:
-		mat.albedo_color = COLORES_RESPALDO.get(textura,
-			Color(0.4, 0.4, 0.4))
-	mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
-	mat.roughness = 0.95
-	# Suelo/techo se descartaban por winding: negros absolutos.
-	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
-	if mat.albedo_texture != null:
-		# Base emisiva suave con la propia textura: la piedra se
-		# lee en penumbra y las antorchas siguen mandando encima.
-		mat.emission_enabled = true
-		mat.emission_texture = mat.albedo_texture
-		mat.emission = Color(1, 1, 1)
-		mat.emission_energy_multiplier = 0.14
+		mat.set_shader_parameter("tinte", COLORES_RESPALDO.get(textura,
+			Color(0.4, 0.4, 0.4)))
 	_materiales[textura] = mat
 	return mat
+
+
+# ------------------------------------------------- molduras y pilastras
+
+## Añade zócalo, cornisa y pilastras a los muros ciegos fijos (de
+## suelo a techo) y a las paredes secretas, para que un secreto no
+## se distinga de un muro normal.
+func _construir_adornos(tris: Array) -> void:
+	var vistos: Dictionary = {}
+	var fijos := _nuevo_lote()
+	var secretos: Dictionary = {}  # linedef -> lote
+	for tri in tris:
+		var secreta: bool = tri.get("parte", "") == "media_secreta"
+		if not secreta and (tri["dinamico"] or tri["parte"] != "pared"):
+			continue
+		var sector: int = tri["sector"]
+		if sector < 0:
+			continue
+		var a := Vector2.INF
+		var b := Vector2.INF
+		var y0 := INF
+		var y1 := -INF
+		for v in tri["verts"]:
+			var pos: Vector3 = v["pos"]
+			var plano := Vector2(pos.x, pos.z)
+			y0 = minf(y0, pos.y)
+			y1 = maxf(y1, pos.y)
+			if a == Vector2.INF:
+				a = plano
+			elif not plano.is_equal_approx(a):
+				b = plano
+		if b == Vector2.INF:
+			continue
+		var def: Dictionary = _nivel["sectores"][sector]
+		if not secreta and (absf(y0 - float(def["suelo"])) > 0.01
+				or absf(y1 - float(def["techo"])) > 0.01):
+			continue
+		# los dos triángulos de un quad comparten tramo: uno basta
+		var invertir := b.x < a.x or (b.x == a.x and b.y < a.y)
+		var clave := "%s|%s|%.2f" % [b if invertir else a,
+			a if invertir else b, y0]
+		if vistos.has(clave) or y1 - y0 < 1.0:
+			continue
+		vistos[clave] = true
+		var luz: float = tri["verts"][0]["luz"]
+		var lote := fijos
+		if secreta:
+			var linedef: int = tri.get("linedef", -1)
+			if not secretos.has(linedef):
+				secretos[linedef] = _nuevo_lote()
+			lote = secretos[linedef]
+		_adornar_tramo(lote, a, b, y0, y1, luz)
+	_volcar_lote(fijos, self)
+	for linedef in secretos:
+		var nodo := Node3D.new()
+		add_child(nodo)
+		_volcar_lote(secretos[linedef], nodo)
+		_adornos_secretos[linedef] = nodo
+
+
+func _nuevo_lote() -> Dictionary:
+	return {TEX_MOLDURA: [], TEX_PILASTRA: []}
+
+
+func _adornar_tramo(lote: Dictionary, a: Vector2, b: Vector2,
+		y0: float, y1: float, luz: float) -> void:
+	var largo := a.distance_to(b)
+	var eje := (b - a) / largo
+	var centro := (a + b) * 0.5
+	_caja(lote[TEX_MOLDURA], centro, eje, largo, MOLDURA_FONDO,
+		y0, y0 + ZOCALO_ALTO, y0, y1, luz)
+	_caja(lote[TEX_MOLDURA], centro, eje, largo, MOLDURA_FONDO,
+		y1 - CORNISA_ALTO, y1, y0, y1, luz)
+	var tramos := maxi(1, int(round(largo / PILASTRA_PASO)))
+	for i in tramos + 1:
+		var punto := a.lerp(b, float(i) / tramos)
+		_caja(lote[TEX_PILASTRA], punto, eje, PILASTRA_LADO,
+			PILASTRA_LADO, y0, y1, y0, y1, luz * 1.12)
+
+
+## Prisma sin tapas horizontales salvo la superior e inferior, en el
+## mismo formato de triángulos que entrega el compilador.
+func _caja(destino: Array, centro: Vector2, eje: Vector2, largo: float,
+		fondo: float, y0: float, y1: float, muro_y0: float,
+		muro_y1: float, luz: float) -> void:
+	var u := eje * largo * 0.5
+	var w := eje.orthogonal() * fondo * 0.5
+	var esquinas: Array[Vector2] = [centro - u - w, centro + u - w,
+		centro + u + w, centro - u + w]
+	var punto := func(i: int, y: float) -> Vector3:
+		return Vector3(esquinas[i].x, y, esquinas[i].y)
+	var caras: Array = []
+	for i in 4:
+		var j := (i + 1) % 4
+		var ancho := esquinas[i].distance_to(esquinas[j])
+		caras.append([[punto.call(i, y0), punto.call(j, y0),
+			punto.call(j, y1), punto.call(i, y1)],
+			Vector2(ancho, y1 - y0)])
+	for y in [y0, y1]:
+		if y > muro_y0 + 0.01 and y < muro_y1 - 0.01:
+			caras.append([[punto.call(0, y), punto.call(1, y),
+				punto.call(2, y), punto.call(3, y)],
+				Vector2(largo, fondo)])
+	for cara in caras:
+		var p: Array = cara[0]
+		var medida: Vector2 = cara[1] / VeloConstants.TEXTURE_WORLD_SIZE
+		var uv: Array[Vector2] = [Vector2(0.0, medida.y), medida,
+			Vector2(medida.x, 0.0), Vector2.ZERO]
+		for indices in [[0, 1, 2], [0, 2, 3]]:
+			var verts: Array = []
+			for k in indices:
+				verts.append({"pos": p[k], "uv": uv[k], "luz": luz,
+					"ancla_sector": -1, "ancla_tipo": ""})
+			destino.append({"verts": verts, "sector": -1})
+
+
+func _volcar_lote(lote: Dictionary, padre: Node) -> void:
+	for textura in lote:
+		if not (lote[textura] as Array).is_empty():
+			padre.add_child(_instancia(lote[textura], textura, null))
