@@ -1,1565 +1,1964 @@
-class_name GameHud
+class_name Hud
 extends CanvasLayer
-## HUD funcional de Fases 3-5 (módulo ui, presentación). Fase 5
-## añade panel derecho con scroll (mano de cartas con iconos,
-## draft 1 de 3, modificadores, reliquias y objetivos/renombre),
-## selección de entrada de mazmorra con botón Entrar, órdenes de
-## expedición y barra de guardián. Emite
-## intenciones por señales; nunca muta el estado del juego ni de la
-## simulación. Ningún botón sin función.
-##
-## Fase 3 añade: barra de recursos (6 recursos cantidad/capacidad +
-## población), panel de construcción abajo a la izquierda (rejilla con
-## scroll si no cabe), botón de entrenar trabajador, toggle de
-## auto-asignación y panel de selección (edificio/trabajador) dentro
-## de la misma columna izquierda para que nunca se solape con el
-## panel de construcción ni con el minimapa (abajo a la derecha).
-##
-## Nombre/coste/requisito salen de BuildingCatalog (lógica pura);
-## aquí solo vive el texto de ayuda de los tooltips. La autoridad
-## sobre validez es SettlementSim: si un botón dijera "alcanza" y
-## la lógica dijera que no, manda la lógica y su motivo se muestra
-## en el estado.
-##
-## Identidad grimdark: paneles sombríos de piedra/madera oscura,
-## texto hueso, acentos de dorado viejo y rojo sangre; la luz
-## cálida queda para el tablero (antorchas/ventanas).
-##
-## Entrada: paneles MOUSE_FILTER_STOP (un clic sobre el HUD nunca
-## llega al tablero), etiquetas IGNORE (el clic cae en el panel),
-## y TODOS los controles interactivos con FOCUS_NONE para que
-## Espacio (pausa) no reactive el último botón pulsado.
+## HUD y pantallas (Fases 4-5): vida, armadura, munición, arma,
+## sigilos, barra de jefe (nombre/fase), indicador de veneno,
+## cartas/reliquias activas con magnitud, mira con hitmarker,
+## flash y flecha de daño, mensajes de eventos (jefe, veneno,
+## secreto cercano, cantor que resucita, carta/reliquia aplicada),
+## automapa-pergamino, pantalla inicial con selector de dificultad,
+## pausa con cambio de dificultad, elección 1 de 3 (carta/reliquia)
+## con icono/nombre/descripción/rareza, fin de nivel/muerte, fin de
+## episodio y controles táctiles.
+## Solo presentación: lee CombatSim y emite intenciones por
+## señales; nunca modifica la simulación.
 
-signal restart_requested
-signal difficulty_selected(index: int)
-signal flag_mode_changed(enabled: bool)
-signal build_requested(building_id: StringName)
-signal train_worker_requested
-signal auto_assign_changed(enabled: bool)
-signal upgrade_requested(instance_id: int)
-signal demolish_requested(instance_id: int)
-signal repair_requested(instance_id: int)
-signal work_at_requested(instance_id: int)
-signal stop_worker_requested(worker_id: int)
-signal hunt_requested(creature_id: int)
-signal recruit_requested(barracks_id: int, type_id: StringName)
-signal cancel_recruit_requested(barracks_id: int)
-## order: move/attack_move/patrol/hold/stop (move/attack_move/
-## patrol arman el modo y el siguiente clic en el tablero manda).
-signal unit_order_requested(order: StringName)
-signal attack_enemy_requested(enemy_id: int)
-## Fase 5: intenciones de mazmorra/cartas (decide SettlementSim).
-signal enter_dungeon_requested(dungeon_id: int)
-signal attack_dungeon_enemy_requested(enemy_id: int)
-signal card_play_requested(card_id: StringName)
-signal card_discard_requested(card_id: StringName)
-signal card_draw_requested
-signal draft_choose_requested(card_id: StringName,
-		discard_card_id: StringName)
-signal card_target_cancelled
-## Fase 6: pantallas/ajustes/velocidad (decide game.gd).
-signal pause_requested
-signal options_requested
-signal main_menu_requested
-signal speed_cycle_requested
-signal tutorial_skip_requested
+signal reanudar
+signal reiniciar  # reintentar el nivel/arena actual
+signal arena  # ir a la arena Fase 2
+signal volver_episodio  # salir de la arena al episodio guardado
+signal reiniciar_episodio
+signal menu_principal
+signal reintentar_carga  # reintentar cargar un nivel que faltaba
+signal salir
+signal dificultad_elegida(id: String)
+signal eleccion(id: String, tipo: String)  # tipo: carta|reliquia
+# Fase 5: menús completos, campaña, guardado y opciones.
+signal continuar_partida  # cargar el autoguardado
+signal abrir_campana
+signal abrir_cargar
+signal abrir_opciones
+signal abrir_creditos
+signal guardar_en(ranura: String)
+signal cargar_de(ranura: String)
+signal borrar_de(ranura: String)
+signal nivel_elegido(episodio: int, indice: int, secreto: bool,
+		dificultad: String)
+signal ajuste_cambiado(clave: String, valor: Variant)
+signal siguiente_episodio
+signal volver_pantalla  # de subpantalla a menú o pausa (decide main)
+signal titulo_aceptado  # tecla/clic en la pantalla de título
 
-## Nombres cortos por índice de WorldData.ResourceType (0 sin uso).
-const RESOURCE_SHORT: Array[String] = [
-	"", "Madera", "Piedra", "Hierro", "Oro", "Alimentos", "Cristales",
+## id, nombre, descripción corta (docs/01 §9). Corona solo se
+## selecciona si el perfil la desbloqueó (campaña en Verdugo).
+const DIFICULTADES: Array = [
+	["novicio", "Novicio", "daño enemigo ×0,7 · más suministros"],
+	["vigia", "Vigía", "la vigilia tal como fue jurada (×1)"],
+	["verdugo", "Verdugo", "daño enemigo ×1,3 · más enemigos"],
+	["corona", "Corona", "daño enemigo ×1,6 · sin piedad"],
 ]
-const RESOURCE_COLORS: Array[Color] = [
-	Color.WHITE,
-	Color(0.72, 0.54, 0.34),  # madera oscura
-	Color(0.66, 0.66, 0.68),  # piedra gris
-	Color(0.85, 0.48, 0.26),  # hierro óxido
-	Color(0.88, 0.68, 0.26),  # dorado viejo
-	Color(0.62, 0.74, 0.42),  # alimentos musgo
-	Color(0.36, 0.76, 0.80),  # cristales apagados
-]
-const RESOURCE_ICON_PATHS: Dictionary = {
-	1: "res://assets/sprites/recurso_madera.png",
-	2: "res://assets/sprites/recurso_piedra.png",
-	3: "res://assets/sprites/recurso_hierro.png",
-	4: "res://assets/sprites/recurso_oro.png",
-	5: "res://assets/sprites/recurso_alimentos.png",
-	6: "res://assets/sprites/recurso_cristal_magico.png",
-}
-const COLOR_BONE: Color = Color(0.88, 0.84, 0.74)
-const COLOR_BLOOD: Color = Color(0.78, 0.20, 0.16)
-## Coste de entrenar trabajador (spec Fase 3): 20 alimentos, 5 oro.
-const TRAIN_COST: Dictionary = {5: 20, 4: 5}
-
-## Pistas de tooltip por edificio (solo texto de presentación;
-## las reglas viven en BuildingCatalog/SettlementSim).
-const HINTS: Dictionary = {
-	&"command_center": "Entrena trabajadores. Población +5, almacén base.",
-	&"house": "Población +4 por nivel.",
-	&"warehouse": "Capacidad +200 por nivel. Punto de entrega.",
-	&"farm": "Produce alimentos con 1 trabajador. Pradera o costa.",
-	&"mine": "Produce piedra (hierro si hay depósito adyacente). "
-		+ "Montaña, desierto, nieve o junto a depósito.",
-	&"barracks": "Requiere 1 Casa en pie. Recluta las 6 unidades; " + "mejorar acelera el entrenamiento.",
-	&"defensive_tower": "Dispara proyectiles a enemigos en alcance; " + "mejorar sube daño/alcance y baja el enfriamiento.",
-	&"wall": "Bloquea el paso y recibe el asedio. La puerta deja pasar solo a tus unidades. Sin mejora.",
-	&"gate": "Requiere 1 Muralla en pie. Construida deja pasar a tus unidades y trabajadores; bloquea a enemigos y fauna, que la atacan como estructura. En obra bloquea a todos.",
-	&"workshop": "Con un Taller en pie, recolectar es más rápido.",
-	&"smithy": "Con trabajador: 1 hierro + 1 madera → 2 oro.",
-	&"watchtower": "Al completarse revela casillas seguras en radio 3.",
+const COLORES_RAREZA := {
+	"comun": Color(0.72, 0.70, 0.66), "común": Color(0.72, 0.70, 0.66),
+	"rara": Color(0.55, 0.65, 1.0), "raro": Color(0.55, 0.65, 1.0),
+	"epica": Color(0.95, 0.75, 0.30), "épica": Color(0.95, 0.75, 0.30),
+	"legendaria": Color(1.0, 0.45, 0.25),
+	"legendario": Color(1.0, 0.45, 0.25),
 }
 
-## Iconos del panel de construcción: sprite real de cada edificio
-## (set dark, docs/11-integracion-sprites.md). Rutas literales.
-const BUILDING_ICON_PATHS: Dictionary = {
-	&"command_center": "res://assets/sprites/edificio_centro_mando.png",
-	&"house": "res://assets/sprites/edificio_casa.png",
-	&"warehouse": "res://assets/sprites/edificio_almacen.png",
-	&"farm": "res://assets/sprites/edificio_granja.png",
-	&"mine": "res://assets/sprites/edificio_mina.png",
-	&"barracks": "res://assets/sprites/edificio_cuartel.png",
-	&"defensive_tower": "res://assets/sprites/edificio_torre_defensa.png",
-	&"wall": "res://assets/sprites/edificio_muralla_recta.png",
-	&"gate": "res://assets/sprites/edificio_muralla_puerta.png",
-	&"workshop": "res://assets/sprites/edificio_taller.png",
-	&"smithy": "res://assets/sprites/edificio_herreria.png",
-	&"watchtower": "res://assets/sprites/edificio_torre_vigilancia.png",
+var eje_tactil := Vector2.ZERO
+var mirar_delta := Vector2.ZERO
+var saltar_tactil := false
+var usar_tactil := false
+var disparar_tactil := false
+var arma_siguiente_tactil := false
+var recargar_tactil := false
+var mapa_tactil := false
+var bobbing_activo := true  # ajuste Fase 5
+
+var _etiqueta_sala: Label
+var _etiqueta_vida: Label
+var _etiqueta_armadura: Label
+var _etiqueta_municion: Label
+var _etiqueta_arma: Label
+var _etiqueta_estado: Label
+var _etiqueta_progresion: Label
+var _etiqueta_mensaje: Label
+var _etiqueta_veneno: Label
+var _arma: TextureRect
+var _mira: TextureRect
+var _arma_actual_mostrada: String = ""
+var _fogonazo: ColorRect
+var _hitmarker: Label
+var _flash_dano: ColorRect
+var _flash_veneno: ColorRect
+var _flecha_dano: Label
+var _iconos_sigilo: Dictionary = {}
+var _menu: Control
+var _pausa: Control
+var _fin: Control
+var _fin_titulo: Label
+var _fin_detalle: Label
+var _fin_botones: VBoxContainer
+var _eleccion_panel: Control
+var _eleccion_titulo: Label
+var _eleccion_detalle: Label
+var _eleccion_cartas: HBoxContainer
+var _eleccion_tipo: String = "carta"
+var _eleccion_botones: Array = []
+var _jefe_panel: PanelContainer
+var _jefe_nombre: Label
+var _jefe_barra: ProgressBar
+var _jefe_visible_forzado: bool = false
+var _jefe_permitido: bool = true
+var _botones_dificultad_pausa: Dictionary = {}
+var _pausa_info: Label
+var _pausa_en_arena: bool = false
+var _pausa_boton_arena: Button
+var _joy_base: Control
+var _joy_boton: Control
+var _joy_id: int = -1
+var _joy_centro := Vector2.ZERO
+var _botones_tactiles: Array = []
+var _tactil_activo: bool = false
+var _tiempo: float = 0.0
+var _retroceso: float = 0.0
+var _fogonazo_t: float = 0.0
+var _hitmarker_t: float = 0.0
+var _flash_t: float = 0.0
+var _flecha_t: float = 0.0
+var _mensaje_t: float = 0.0
+var _veneno_t: float = 0.0
+var _automapa: AutomapView
+# Fase 5
+var _campana: Control
+var _campana_caja: VBoxContainer
+var _ranuras: Control
+var _ranuras_titulo: Label
+var _ranuras_caja: VBoxContainer
+var _ranuras_modo: String = "cargar"  # cargar | guardar
+var _opciones: Control
+var _opciones_caja: VBoxContainer
+var _creditos: Control
+var _menu_boton_continuar: Button
+var _menu_info: Label
+var _corona_desbloqueada: bool = false
+var _dificultad_campana: String = "vigia"
+var _botones_dificultad_campana: Dictionary = {}
+var _paneles_centrados: Array = []  # [panel, ancho, alto]
+# Fase 6: sistema visual de menús + corrección de anclajes.
+var _titulo_pantalla: Control
+var _titulo_pulsa: Label
+var _elementos_combate: Array = []
+var _combate_visible: bool = false
+var _arma_tam: float = 340.0
+var _fuente_display: Font = null
+var _textura_particula: Texture2D = null
+const TAM_ARMA := {
+	"daga": 320.0, "escopeta": 360.0, "ballesta": 400.0,
+	"cetro": 340.0, "incensario": 340.0, "canon": 380.0,
 }
-var _icon_cache: Dictionary = {}
-
-var _dangers_label: Label
-var _status_label: Label
-var _seed_label: Label
-var _tile_label: Label
-var _difficulty_option: OptionButton
-var _flag_mode_check: CheckBox
-var _resource_labels: Array[Label] = []
-var _population_label: Label
-var _build_grid: GridContainer
-var _build_scroll: ScrollContainer
-var _build_buttons: Dictionary = {}  # StringName -> Button
-var _train_button: Button
-var _auto_assign_check: CheckBox
-var _selection_box: VBoxContainer
-var _selection_title: Label
-var _selection_info: Label
-var _upgrade_button: Button
-var _demolish_button: Button
-var _repair_button: Button
-var _work_button: Button
-var _stop_button: Button
-var _hunt_button: Button
-var _selected_instance_id: int = -1
-var _selected_worker_id: int = -1
-var _selected_creature_id: int = -1
-var _selected_enemy_id: int = -1
-## Fase 4: HUD militar, aviso de oleada, barra de jefe,
-## reclutamiento y órdenes.
-var _military_label: Label
-var _wave_label: Label
-var _boss_row: HBoxContainer
-var _campaign_label: Label
-var _tutorial_row: HBoxContainer
-var _tutorial_label: Label
-var _campaign_locked_buildings: Array = []
-var _boss_label: Label
-var _boss_bar: ProgressBar
-var _recruit_box: VBoxContainer
-var _recruit_buttons: Dictionary = {}
-var _queue_label: Label
-var _cancel_recruit_button: Button
-var _order_buttons: Dictionary = {}
-var _attack_enemy_button: Button
-## Fase 5: selección de mazmorra/expedición y panel derecho.
-var _selected_dungeon_id: int = -1
-var _selected_dungeon_enemy_id: int = -1
-var _enter_dungeon_button: Button
-var _attack_dungeon_enemy_button: Button
-var _retreat_button: Button
-var _exit_dungeon_button: Button
-var _kingdom_label: Label
-var _pause_button: Button
-var _speed_button: Button
-var _phase5_panel: PanelContainer
-var _phase5_toggle: Button
-var _phase5_collapsed: bool = false
-var _cards_section: VBoxContainer
-var _relics_section: VBoxContainer
-var _objectives_section: VBoxContainer
-var _hand_box: VBoxContainer
-var _draft_box: VBoxContainer
-var _relics_box: VBoxContainer
-var _objectives_box: VBoxContainer
-var _deck_label: Label
-var _modifiers_label: Label
-var _target_row: HBoxContainer
-var _target_label: Label
-var _draw_button: Button
-var _phase5_signature: String = ""
-var _draft_discard_id: StringName = &""
-var _draft_options_cache: Array = []
-var _hand_cache: Array = []
-
-## Iconos de reclutamiento: sprites contratados de Fase 4; si el
-## PNG aún no existe, el botón queda solo con texto.
-const UNIT_ICON_PATHS: Dictionary = {
-	&"guerrero": "res://assets/sprites/unidad_guerrero.png",
-	&"arquero": "res://assets/sprites/unidad_arquero.png",
-	&"explorador": "res://assets/sprites/unidad_explorador.png",
-	&"lancero": "res://assets/sprites/unidad_lancero.png",
-	&"caballeria": "res://assets/sprites/unidad_caballeria.png",
-	&"mago": "res://assets/sprites/unidad_mago.png",
+const ICONOS_MENU := {
+	"Continuar": "sigilo_brasa", "Campaña": "sigilo_velo",
+	"Cargar partida": "sigilo_ceniza", "Guardar partida": "sigilo_ceniza",
+	"Opciones": "icono_armadura", "Créditos": "carta_ojo_vigia",
+	"Arena de combate": "icono_municion",
+	"Volver al episodio": "sigilo_velo", "Salir": "icono_vida",
+	"Volver": "sigilo_ceniza", "Continuar (sin autoguardado)": "sigilo_brasa",
 }
-
-
-## Iconos de cartas: mapa semántico id lógico -> icono de
-## docs/15 (los nombres no coinciden literalmente; documentado en
-## docs/14-validacion-fase5.md). No renombrar la lógica.
-const CARD_ICON_PATHS: Dictionary = {
-	&"cosecha_negra": "res://assets/sprites/carta_cosecha_negra.png",
-	&"veta_menor": "res://assets/sprites/carta_cantera_viva.png",
-	&"vendaje_de_campo": "res://assets/sprites/carta_raciones_ceniza.png",
-	&"paso_de_niebla": "res://assets/sprites/carta_ojos_cuervo.png",
-	&"manos_incansables": "res://assets/sprites/carta_tala_urgente.png",
-	&"reparacion_urgente": "res://assets/sprites/carta_remiendos_guerra.png",
-	&"filo_consagrado": "res://assets/sprites/carta_juramento_hierro.png",
-	&"muro_de_sombras": "res://assets/sprites/carta_muro_espinas.png",
-	&"lluvia_de_flechas": "res://assets/sprites/carta_flechas_tejo.png",
-	&"marcha_de_ceniza": "res://assets/sprites/carta_marcha_vigilia.png",
-	&"corazon_del_reino": "res://assets/sprites/carta_corazon_mina.png",
-	&"juicio_del_velo": "res://assets/sprites/carta_amanecer_sangriento.png",
-}
-## Iconos de reliquias: mismo mapa semántico documentado.
-const RELIC_ICON_PATHS: Dictionary = {
-	&"corazon_de_piedra": "res://assets/sprites/reliquia_corazon_piedra.png",
-	&"filo_de_ceniza": "res://assets/sprites/reliquia_colmillo_sombraulla.png",
-	&"escudo_del_umbral": "res://assets/sprites/reliquia_velo_ceniza.png",
-	&"moneda_del_cuervo": "res://assets/sprites/reliquia_moneda_rey_muerto.png",
-	&"ojo_del_explorador": "res://assets/sprites/reliquia_llave_profundidades.png",
-	&"campana_de_vigia": "res://assets/sprites/reliquia_campana_niebla.png",
-	&"manto_de_niebla": "res://assets/sprites/reliquia_ojo_vorath.png",
-	&"frasco_antiveneno": "res://assets/sprites/reliquia_corona_raices.png",
-}
-
-
-## Icono precargado por ruta con caché; null si el PNG falta.
-func _icon_for_path(path: String) -> Texture2D:
-	if path == "":
-		return null
-	if _icon_cache.has(path):
-		return _icon_cache[path]
-	var texture: Texture2D = null
-	if ResourceLoader.exists(path):
-		var resource: Resource = load(path)
-		if resource is Texture2D:
-			texture = resource as Texture2D
-	_icon_cache[path] = texture
-	return texture
-
-
-## Icono de edificio precargado con caché; null si el PNG falta
-## (el botón queda solo con texto, sin errores).
-func _building_icon(building_id: StringName) -> Texture2D:
-	if _icon_cache.has(building_id):
-		return _icon_cache[building_id]
-	var texture: Texture2D = null
-	var path: String = BUILDING_ICON_PATHS.get(building_id, "")
-	if path != "" and ResourceLoader.exists(path):
-		var resource: Resource = load(path)
-		if resource is Texture2D:
-			texture = resource as Texture2D
-	_icon_cache[building_id] = texture
-	return texture
-
-
-## Entrada del catálogo normalizada para presentación:
-## {id, name, cost, work, hp, max_level, buildable, prereq, hint}.
-static func building_info(building_id: StringName) -> Dictionary:
-	var entry: Dictionary = BuildingCatalog.get_entry(building_id)
-	if entry.is_empty():
-		return {}
-	entry["id"] = building_id
-	entry["work"] = int(entry.get("build_work", 0))
-	entry["hint"] = String(HINTS.get(building_id, ""))
-	return entry
-
-
-static func building_name(building_id: StringName) -> String:
-	var entry: Dictionary = building_info(building_id)
-	if entry.is_empty():
-		return String(building_id)
-	return String(entry["name"])
-
-
-## "30 madera · 10 piedra" en orden de índice de recurso.
-static func cost_text(cost: Dictionary) -> String:
-	var parts: Array[String] = []
-	for resource: int in range(1, 7):
-		if cost.has(resource) and int(cost[resource]) > 0:
-			parts.append("%d %s" % [int(cost[resource]),
-					RESOURCE_SHORT[resource].to_lower()])
-	if parts.is_empty():
-		return "sin coste"
-	return " · ".join(parts)
 
 
 func _ready() -> void:
-	_build_vignette()
-	var panel_style: StyleBoxFlat = _make_panel_style()
-	_build_top_panel(panel_style)
-	_build_left_panel(panel_style)
-	_build_phase5_panel(panel_style)
-	get_viewport().size_changed.connect(_apply_responsive_layout)
-	_apply_responsive_layout()
-	reset_panels()
+	process_mode = Node.PROCESS_MODE_ALWAYS
+	layer = 10
+	if ResourceLoader.exists(
+			"res://assets/fonts/NotoSerifDisplay-ExtraBold.ttf"):
+		var variacion := FontVariation.new()
+		variacion.base_font = load(
+			"res://assets/fonts/NotoSerifDisplay-ExtraBold.ttf")
+		variacion.spacing_glyph = 2
+		_fuente_display = variacion
+	_etiqueta_sala = _etiqueta(Vector2(16, 12), 20,
+		Color(0.92, 0.80, 0.55))
+	_etiqueta_sala.size = Vector2(520, 28)
+	_etiqueta_estado = _etiqueta(Vector2(16, 42), 14,
+		Color(0.78, 0.75, 0.70))
+	_etiqueta_estado.size = Vector2(520, 20)
+	_etiqueta_progresion = _etiqueta(Vector2(16, 64), 14,
+		Color(0.95, 0.78, 0.45))
+	_etiqueta_progresion.size = Vector2(430, 44)
+	_etiqueta_progresion.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	var ayuda := _etiqueta(Vector2.ZERO, 13, Color(0.70, 0.66, 0.60))
+	_anclar(ayuda, Control.PRESET_BOTTOM_LEFT,
+		Vector2(16, -28), Vector2(900, 20))
+	ayuda.text = "WASD mover · ratón mirar · clic disparar · " \
+		+ "Espacio saltar · E usar · R recargar · 1-6/rueda arma · " \
+		+ "Shift despacio · Tab automapa · Esc pausa"
+	var icono_vida := _icono("icono_vida", Vector2(16, -150))
+	_etiqueta_vida = _etiqueta(Vector2.ZERO, 34,
+		Color(0.95, 0.88, 0.72))
+	_anclar(_etiqueta_vida, Control.PRESET_BOTTOM_LEFT,
+		Vector2(64, -148), Vector2(110, 44))
+	_etiqueta_veneno = _etiqueta(Vector2.ZERO, 18,
+		Color(0.45, 0.95, 0.40))
+	_anclar(_etiqueta_veneno, Control.PRESET_BOTTOM_LEFT,
+		Vector2(150, -140), Vector2(180, 26))
+	_etiqueta_veneno.text = "☠ VENENO"
+	_etiqueta_veneno.visible = false
+	var icono_armadura := _icono("icono_armadura", Vector2(16, -104))
+	_etiqueta_armadura = _etiqueta(Vector2.ZERO, 22,
+		Color(0.78, 0.85, 0.95))
+	_anclar(_etiqueta_armadura, Control.PRESET_BOTTOM_LEFT,
+		Vector2(64, -100), Vector2(220, 30))
+	_etiqueta_arma = _etiqueta(Vector2.ZERO, 20,
+		Color(0.92, 0.80, 0.55))
+	_anclar(_etiqueta_arma, Control.PRESET_BOTTOM_RIGHT,
+		Vector2(-346, -104), Vector2(330, 30))
+	_etiqueta_arma.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_etiqueta_municion = _etiqueta(Vector2.ZERO, 32,
+		Color(0.95, 0.88, 0.72))
+	_anclar(_etiqueta_municion, Control.PRESET_BOTTOM_RIGHT,
+		Vector2(-346, -72), Vector2(330, 42))
+	_etiqueta_municion.horizontal_alignment = \
+		HORIZONTAL_ALIGNMENT_RIGHT
+	var iconos_sigilo: Array = []
+	var x_sigilo := 180
+	for sigilo in VeloConstants.SIGILOS:
+		var icono := _icono("sigilo_" + sigilo,
+			Vector2(x_sigilo, -104))
+		icono.modulate = Color(1, 1, 1, 0.18)
+		_iconos_sigilo[sigilo] = icono
+		iconos_sigilo.append(icono)
+		x_sigilo += 48
+	if ResourceLoader.exists("res://assets/ui/mira.png"):
+		_mira = TextureRect.new()
+		_mira.texture = load("res://assets/ui/mira.png")
+		_mira.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		_anclar(_mira, Control.PRESET_CENTER,
+			Vector2(-16, -16), Vector2(32, 32))
+		_mira.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_mira.z_index = 3
+		add_child(_mira)
+	_hitmarker = _etiqueta(Vector2.ZERO, 26, Color(1.0, 0.45, 0.3))
+	_anclar(_hitmarker, Control.PRESET_CENTER,
+		Vector2(-14, -20), Vector2(28, 36))
+	_hitmarker.text = "✕"
+	_hitmarker.modulate.a = 0.0
+	_hitmarker.z_index = 3
+	_flash_dano = _velo(Color(0.55, 0.05, 0.03, 0.0))
+	_flash_veneno = _velo(Color(0.10, 0.45, 0.08, 0.0))
+	_flash_dano.z_index = 2
+	_flash_veneno.z_index = 2
+	_flecha_dano = _etiqueta(Vector2.ZERO, 34,
+		Color(1.0, 0.35, 0.25))
+	_anclar(_flecha_dano, Control.PRESET_CENTER,
+		Vector2(-16, -120), Vector2(32, 44))
+	_flecha_dano.pivot_offset = Vector2(16, 22)
+	_flecha_dano.text = "▲"
+	_flecha_dano.modulate.a = 0.0
+	_flecha_dano.z_index = 3
+	_etiqueta_mensaje = _etiqueta(Vector2.ZERO, 21,
+		Color(0.95, 0.86, 0.62))
+	_anclar(_etiqueta_mensaje, Control.PRESET_CENTER_TOP,
+		Vector2(-400, 118), Vector2(800, 32))
+	_etiqueta_mensaje.horizontal_alignment = \
+		HORIZONTAL_ALIGNMENT_CENTER
+	_etiqueta_mensaje.z_index = 3
+	_arma = TextureRect.new()
+	_arma.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_arma.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	_anclar(_arma, Control.PRESET_BOTTOM_RIGHT,
+		Vector2(-370, -328), Vector2(340, 340))
+	_arma.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_arma.z_index = -2
+	add_child(_arma)
+	_fogonazo = ColorRect.new()
+	_fogonazo.color = Color(1.0, 0.72, 0.30, 0.0)
+	_anclar(_fogonazo, Control.PRESET_CENTER,
+		Vector2(-46, 30), Vector2(92, 26))
+	_fogonazo.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_fogonazo.z_index = 1
+	add_child(_fogonazo)
+	_elementos_combate = [_etiqueta_sala, _etiqueta_estado,
+		_etiqueta_progresion, ayuda, icono_vida, _etiqueta_vida,
+		icono_armadura, _etiqueta_armadura, _etiqueta_arma,
+		_etiqueta_municion, _hitmarker, _flecha_dano,
+		_etiqueta_mensaje, _arma, _fogonazo] + iconos_sigilo
+	if _mira != null:
+		_elementos_combate.append(_mira)
+	_automapa = AutomapView.new()
+	_automapa.z_index = 5
+	add_child(_automapa)
+	_crear_barra_jefe()
+	_crear_titulo()
+	_crear_menu()
+	_crear_campana()
+	_crear_ranuras()
+	_crear_opciones()
+	_crear_creditos()
+	_crear_pausa()
+	_crear_fin()
+	_crear_eleccion()
+	_crear_tactil()
+	get_tree().root.size_changed.connect(reajustar_paneles)
+	reajustar_paneles()
+	mostrar_hud_combate(false)
 
 
-## Viñeta suave: oscurece los bordes y centra la mirada en el
-## asentamiento. MOUSE_FILTER_IGNORE: jamás captura un clic.
-func _build_vignette() -> void:
-	var gradient: Gradient = Gradient.new()
-	gradient.set_color(0, Color(0, 0, 0, 0))
-	gradient.set_color(1, Color(0.01, 0.01, 0.02, 0.55))
-	gradient.offsets = PackedFloat32Array([0.62, 1.0])
-	var texture: GradientTexture2D = GradientTexture2D.new()
-	texture.gradient = gradient
-	texture.fill = GradientTexture2D.FILL_RADIAL
-	texture.fill_from = Vector2(0.5, 0.5)
-	texture.fill_to = Vector2(1.0, 0.5)
-	texture.width = 512
-	texture.height = 512
-	var vignette: TextureRect = TextureRect.new()
-	vignette.texture = texture
-	vignette.set_anchors_preset(Control.PRESET_FULL_RECT)
-	vignette.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	vignette.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	vignette.stretch_mode = TextureRect.STRETCH_SCALE
-	add_child(vignette)
-	# Debajo de paneles y minimapa (hijos de escena ya presentes).
-	move_child(vignette, 0)
+## Ancla con offsets explícitos. Bajo CanvasLayer, asignar
+## `position` tras set_anchors_preset resolvía contra un área
+## padre de tamaño 0 y dejaba controles fuera de pantalla
+## (arma, números del HUD, mensaje y paneles: Fase 6).
+func _anclar(control: Control, preset: int, pos: Vector2,
+		tam: Vector2) -> void:
+	control.set_anchors_preset(preset)
+	control.offset_left = pos.x
+	control.offset_top = pos.y
+	control.offset_right = pos.x + tam.x
+	control.offset_bottom = pos.y + tam.y
 
 
-func _set_button_icon(button: Button, path: String) -> void:
-	if ResourceLoader.exists(path):
-		var resource: Resource = load(path)
-		if resource is Texture2D:
-			button.icon = resource as Texture2D
-			button.expand_icon = true
-			button.icon_alignment = HORIZONTAL_ALIGNMENT_LEFT
+func _velo(color: Color) -> ColorRect:
+	var velo := ColorRect.new()
+	velo.color = color
+	velo.set_anchors_preset(Control.PRESET_FULL_RECT)
+	velo.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(velo)
+	return velo
 
 
-func _make_panel_style() -> StyleBoxFlat:
-	return DarkTheme.panel_style(0.94)
+func _etiqueta(pos: Vector2, tam: int, color: Color) -> Label:
+	var e := Label.new()
+	e.position = pos
+	e.add_theme_font_size_override("font_size", tam)
+	e.add_theme_color_override("font_color", color)
+	e.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.85))
+	e.add_theme_constant_override("shadow_offset_x", 1)
+	e.add_theme_constant_override("shadow_offset_y", 1)
+	e.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(e)
+	return e
 
 
-func _build_top_panel(panel_style: StyleBoxFlat) -> void:
-	var panel: PanelContainer = PanelContainer.new()
-	panel.set_anchors_preset(Control.PRESET_TOP_WIDE)
-	panel.mouse_filter = Control.MOUSE_FILTER_STOP
-	panel.add_theme_stylebox_override("panel", panel_style)
-	add_child(panel)
-
-	var column: VBoxContainer = VBoxContainer.new()
-	column.add_theme_constant_override("separation", 2)
-	panel.add_child(column)
-
-	var row: HBoxContainer = HBoxContainer.new()
-	row.add_theme_constant_override("separation", 14)
-	column.add_child(row)
-
-	_dangers_label = _make_label(row, "Peligros: —", 17)
-	_status_label = _make_label(row, "Revela una casilla para empezar", 17)
-	_status_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_status_label.clip_text = true
-	_status_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	_seed_label = _make_label(row, "Semilla: —", 15)
-
-	_difficulty_option = OptionButton.new()
-	_difficulty_option.focus_mode = Control.FOCUS_NONE
-	_difficulty_option.add_theme_font_size_override("font_size", 15)
-	DarkTheme.style_option(_difficulty_option)
-	_difficulty_option.add_item("Pequeña 24×18")
-	_difficulty_option.add_item("Estándar 40×30")
-	_difficulty_option.add_item("Grande 64×48")
-	_difficulty_option.item_selected.connect(
-			func(index: int) -> void: difficulty_selected.emit(index))
-	row.add_child(_difficulty_option)
-
-	_flag_mode_check = CheckBox.new()
-	_flag_mode_check.focus_mode = Control.FOCUS_NONE
-	_flag_mode_check.add_theme_font_size_override("font_size", 15)
-	DarkTheme.style_check(_flag_mode_check)
-	_flag_mode_check.text = "Modo bandera"
-	_flag_mode_check.tooltip_text = \
-			"Con modo bandera, el clic izquierdo marca en vez de " \
-			+ "revelar/seleccionar/ordenar."
-	_flag_mode_check.toggled.connect(
-			func(enabled: bool) -> void: flag_mode_changed.emit(enabled))
-	row.add_child(_flag_mode_check)
-
-	var restart_button: Button = Button.new()
-	restart_button.focus_mode = Control.FOCUS_NONE
-	restart_button.custom_minimum_size = Vector2(0, 40)
-	restart_button.add_theme_font_size_override("font_size", 15)
-	restart_button.text = "Nueva partida"
-	_style_button(restart_button)
-	restart_button.pressed.connect(
-			func() -> void: restart_requested.emit())
-	row.add_child(restart_button)
-	_pause_button = Button.new()
-	_pause_button.text = "Pausa"
-	_pause_button.tooltip_text = "Pausa completa (Espacio o Esc sin selección)."
-	_pause_button.custom_minimum_size = Vector2(92, 40)
-	_set_button_icon(_pause_button, "res://assets/ui/icono_pausa.png")
-	_style_button(_pause_button)
-	_pause_button.pressed.connect(func() -> void: pause_requested.emit())
-	row.add_child(_pause_button)
-	_speed_button = Button.new()
-	_speed_button.text = "1×"
-	_speed_button.tooltip_text = "Velocidad de simulación: pulsa para alternar 0,5× / 1× / 2× / 3×."
-	_speed_button.custom_minimum_size = Vector2(74, 40)
-	_set_button_icon(_speed_button, "res://assets/ui/icono_velocidad.png")
-	_style_button(_speed_button)
-	_speed_button.pressed.connect(func() -> void: speed_cycle_requested.emit())
-	row.add_child(_speed_button)
-	var options_button: Button = Button.new()
-	options_button.text = "Opciones"
-	options_button.tooltip_text = "Audio, velocidad, calidad, efectos y controles reasignables."
-	options_button.custom_minimum_size = Vector2(112, 40)
-	_set_button_icon(options_button, "res://assets/ui/icono_ajustes.png")
-	_style_button(options_button)
-	options_button.pressed.connect(func() -> void: options_requested.emit())
-	row.add_child(options_button)
-	var menu_button: Button = Button.new()
-	menu_button.text = "Menú"
-	menu_button.tooltip_text = "Volver al menú principal sin perder la partida en memoria."
-	menu_button.custom_minimum_size = Vector2(70, 40)
-	_style_button(menu_button)
-	menu_button.pressed.connect(func() -> void: main_menu_requested.emit())
-	row.add_child(menu_button)
-
-	# Fila de recursos con salto de línea: en ventana pequeña se
-	# reparte en dos filas en vez de expulsar controles.
-	var resources_row: HFlowContainer = HFlowContainer.new()
-	resources_row.add_theme_constant_override("h_separation", 16)
-	resources_row.add_theme_constant_override("v_separation", 0)
-	column.add_child(resources_row)
-	_resource_labels.clear()
-	_resource_labels.append(null)  # índice 0 sin uso
-	for resource: int in range(1, 7):
-		var resource_box: HBoxContainer = HBoxContainer.new()
-		resource_box.add_theme_constant_override("separation", 4)
-		resource_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		resources_row.add_child(resource_box)
-		var icon: TextureRect = TextureRect.new()
-		icon.custom_minimum_size = Vector2(24, 24)
-		icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-		icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-		icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		var icon_path: String = String(RESOURCE_ICON_PATHS[resource])
-		if ResourceLoader.exists(icon_path):
-			var icon_resource: Resource = load(icon_path)
-			if icon_resource is Texture2D:
-				icon.texture = icon_resource as Texture2D
-		resource_box.add_child(icon)
-		var label: Label = _make_label(resource_box,
-				"%s: —" % RESOURCE_SHORT[resource], 15)
-		label.tooltip_text = "%s en almacén / capacidad total." % RESOURCE_SHORT[resource]
-		label.add_theme_color_override(
-				"font_color", RESOURCE_COLORS[resource])
-		_resource_labels.append(label)
-	_population_label = _make_label(resources_row, "Población: —", 15)
-	_population_label.add_theme_color_override(
-			"font_color", COLOR_BONE)
-	_kingdom_label = _make_label(resources_row, "Reino: —", 15)
-	_kingdom_label.add_theme_color_override(
-			"font_color", Color(0.72, 0.52, 1.0))
-	_military_label = _make_label(resources_row, "Ejército: —", 15)
-	_military_label.add_theme_color_override(
-			"font_color", Color(0.85, 0.66, 0.35))
-	_wave_label = _make_label(column, "", 15)
-	_wave_label.add_theme_color_override("font_color", COLOR_BLOOD)
-	_wave_label.visible = false
-	_boss_row = HBoxContainer.new()
-	_boss_row.add_theme_constant_override("separation", 10)
-	_boss_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	column.add_child(_boss_row)
-	_boss_label = _make_label(_boss_row, "", 16)
-	_boss_label.add_theme_color_override("font_color", COLOR_BLOOD)
-	_boss_bar = ProgressBar.new()
-	_boss_bar.focus_mode = Control.FOCUS_NONE
-	_boss_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_boss_bar.custom_minimum_size = Vector2(320.0, 18.0)
-	_boss_bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_boss_bar.min_value = 0.0
-	_boss_bar.max_value = 1.0
-	_boss_bar.show_percentage = false
-	var boss_bg: StyleBoxFlat = StyleBoxFlat.new()
-	boss_bg.bg_color = Color(0.10, 0.06, 0.06, 0.95)
-	boss_bg.border_color = Color(0.45, 0.30, 0.18)
-	boss_bg.set_border_width_all(1)
-	boss_bg.set_corner_radius_all(3)
-	_boss_bar.add_theme_stylebox_override("background", boss_bg)
-	var boss_fill: StyleBoxFlat = StyleBoxFlat.new()
-	boss_fill.bg_color = Color(0.72, 0.16, 0.12)
-	boss_fill.set_corner_radius_all(3)
-	_boss_bar.add_theme_stylebox_override("fill", boss_fill)
-	_boss_row.add_child(_boss_bar)
-	_boss_row.visible = false
-
-	# Fase 8: objetivos de campaña + tutorial progresivo.
-	_campaign_label = _make_label(column, "", 15)
-	_campaign_label.add_theme_color_override("font_color",
-			Color(0.85, 0.72, 0.38))
-	_campaign_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_campaign_label.visible = false
-	_tutorial_row = HBoxContainer.new()
-	_tutorial_row.add_theme_constant_override("separation", 10)
-	_tutorial_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	column.add_child(_tutorial_row)
-	_tutorial_label = _make_label(_tutorial_row, "", 15)
-	_tutorial_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_tutorial_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_tutorial_label.add_theme_color_override("font_color",
-			Color(0.72, 0.82, 0.62))
-	var skip_button: Button = Button.new()
-	skip_button.focus_mode = Control.FOCUS_NONE
-	skip_button.custom_minimum_size = Vector2(0, 40)
-	skip_button.add_theme_font_size_override("font_size", 14)
-	skip_button.text = "Saltar tutorial"
-	skip_button.tooltip_text = \
-			"Oculta la guía; la campaña sigue igual."
-	_style_button(skip_button)
-	skip_button.pressed.connect(
-			func() -> void: tutorial_skip_requested.emit())
-	_tutorial_row.add_child(skip_button)
-	_tutorial_row.visible = false
-
-	# Info de casilla en su propia fila: no expulsa los controles.
-	_tile_label = _make_label(column, "Casilla: —", 15)
-	_tile_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+func _icono(nombre: String, pos: Vector2) -> TextureRect:
+	var icono := TextureRect.new()
+	var ruta := "res://assets/ui/%s.png" % nombre
+	if ResourceLoader.exists(ruta):
+		icono.texture = load(ruta)
+	icono.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	icono.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	_anclar(icono, Control.PRESET_BOTTOM_LEFT, pos, Vector2(42, 42))
+	icono.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(icono)
+	return icono
 
 
-func _build_left_panel(panel_style: StyleBoxFlat) -> void:
-	var panel: PanelContainer = PanelContainer.new()
-	panel.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
-	panel.grow_horizontal = Control.GROW_DIRECTION_END
-	panel.grow_vertical = Control.GROW_DIRECTION_BEGIN
-	panel.offset_left = 12.0
-	panel.offset_right = 12.0
-	panel.offset_top = -12.0
-	panel.offset_bottom = -12.0
-	panel.mouse_filter = Control.MOUSE_FILTER_STOP
-	panel.add_theme_stylebox_override("panel", panel_style)
-	add_child(panel)
+# ------------------------------------------------------------ estilos
 
-	var column: VBoxContainer = VBoxContainer.new()
-	column.add_theme_constant_override("separation", 6)
-	panel.add_child(column)
+func _estilo(fondo: Color, borde: Color, ancho_borde: int = 1) \
+		-> StyleBoxFlat:
+	var estilo := StyleBoxFlat.new()
+	estilo.bg_color = fondo
+	estilo.border_color = borde
+	estilo.set_border_width_all(ancho_borde)
+	estilo.set_corner_radius_all(4)
+	estilo.set_content_margin_all(14.0)
+	return estilo
 
-	# --- Selección (oculta sin selección) ---
-	_selection_box = VBoxContainer.new()
-	_selection_box.add_theme_constant_override("separation", 3)
-	column.add_child(_selection_box)
-	_selection_title = _make_label(_selection_box, "Selección", 16)
-	_selection_info = _make_label(_selection_box, "", 14)
-	_selection_info.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_selection_info.custom_minimum_size.x = 300.0
-	var selection_buttons: HFlowContainer = HFlowContainer.new()
-	selection_buttons.add_theme_constant_override("h_separation", 6)
-	selection_buttons.add_theme_constant_override("v_separation", 4)
-	_selection_box.add_child(selection_buttons)
-	_upgrade_button = _make_button(selection_buttons, "Mejorar",
-			func() -> void: upgrade_requested.emit(_selected_instance_id))
-	_repair_button = _make_button(selection_buttons, "Reparar",
-			func() -> void: repair_requested.emit(_selected_instance_id))
-	_work_button = _make_button(selection_buttons, "Trabajar",
-			func() -> void: work_at_requested.emit(_selected_instance_id))
-	_demolish_button = _make_button(selection_buttons, "Demoler",
-			func() -> void: demolish_requested.emit(_selected_instance_id))
-	_stop_button = _make_button(selection_buttons, "Detener",
-			func() -> void: stop_worker_requested.emit(_selected_worker_id))
-	_hunt_button = _make_button(selection_buttons, "Cazar",
-			func() -> void: hunt_requested.emit(_selected_creature_id))
-	_attack_enemy_button = _make_button(selection_buttons,
-			"Atacar con el ejército",
-			func() -> void:
-				attack_enemy_requested.emit(_selected_enemy_id))
-	_attack_enemy_button.visible = false
-	_enter_dungeon_button = _make_button(selection_buttons,
-			"Entrar en la mazmorra",
-			func() -> void:
-				enter_dungeon_requested.emit(_selected_dungeon_id))
-	_enter_dungeon_button.visible = false
-	_attack_dungeon_enemy_button = _make_button(selection_buttons,
-			"Atacar con la expedición",
-			func() -> void: attack_dungeon_enemy_requested.emit(
-					_selected_dungeon_enemy_id))
-	_attack_dungeon_enemy_button.visible = false
-	# Órdenes militares (selección de unidades).
-	var order_row: HFlowContainer = HFlowContainer.new()
-	order_row.add_theme_constant_override("h_separation", 6)
-	order_row.add_theme_constant_override("v_separation", 4)
-	_selection_box.add_child(order_row)
-	var order_defs: Array = [
-		[&"move", "Mover (M)"], [&"attack_move", "Atacar-mover (F)"],
-		[&"patrol", "Patrullar (P)"], [&"hold", "Mantener (H)"],
-		[&"stop", "Detener (X)"],
+
+func _panel(con_marco: bool = true) -> PanelContainer:
+	# Marco forjado de la Fase 1 (marco_hud) como 9-slice: piedra,
+	# hierro y latón con remaches, centro oscuro opaco. Sustituye
+	# al panel plano genérico en todas las pantallas.
+	var panel := PanelContainer.new()
+	if con_marco and ResourceLoader.exists(
+			"res://assets/ui/marco_hud.png"):
+		var estilo := StyleBoxTexture.new()
+		estilo.texture = load("res://assets/ui/marco_hud.png")
+		estilo.texture_margin_left = 76.0
+		estilo.texture_margin_right = 76.0
+		estilo.texture_margin_top = 48.0
+		estilo.texture_margin_bottom = 48.0
+		estilo.content_margin_left = 124.0
+		estilo.content_margin_right = 124.0
+		estilo.content_margin_top = 88.0
+		estilo.content_margin_bottom = 62.0
+		estilo.modulate_color = Color(1.08, 1.02, 0.95)
+		panel.add_theme_stylebox_override("panel", estilo)
+	else:
+		panel.add_theme_stylebox_override("panel",
+			_estilo(Color(0.05, 0.045, 0.06, 0.97),
+				Color(0.55, 0.42, 0.20), 2))
+	return panel
+
+
+func _estilo_boton(fondo: Color, borde: Color,
+		ancho_izquierdo: int = 3) -> StyleBoxFlat:
+	var estilo := StyleBoxFlat.new()
+	estilo.bg_color = fondo
+	estilo.border_color = borde
+	estilo.border_width_left = ancho_izquierdo
+	estilo.border_width_top = 1
+	estilo.border_width_right = 1
+	estilo.border_width_bottom = 1
+	estilo.set_corner_radius_all(3)
+	estilo.content_margin_left = 18.0
+	estilo.content_margin_right = 18.0
+	estilo.content_margin_top = 8.0
+	estilo.content_margin_bottom = 8.0
+	estilo.shadow_color = Color(0, 0, 0, 0.55)
+	estilo.shadow_size = 4
+	estilo.shadow_offset = Vector2(0, 2)
+	return estilo
+
+
+func _boton(texto: String, alto: float = 52.0) -> Button:
+	var boton := Button.new()
+	boton.text = texto
+	boton.custom_minimum_size = Vector2(0, maxf(alto, 48.0))
+	boton.focus_mode = Control.FOCUS_ALL
+	if _fuente_display != null:
+		boton.add_theme_font_override("font", _fuente_display)
+	boton.add_theme_font_size_override("font_size", 19)
+	boton.add_theme_color_override("font_color",
+		Color(0.92, 0.84, 0.66))
+	boton.add_theme_color_override("font_hover_color",
+		Color(1.0, 0.93, 0.74))
+	boton.add_theme_color_override("font_focus_color",
+		Color(1.0, 0.93, 0.74))
+	boton.add_theme_color_override("font_pressed_color",
+		Color(1.0, 0.80, 0.50))
+	boton.add_theme_color_override("font_disabled_color",
+		Color(0.48, 0.45, 0.42))
+	boton.add_theme_color_override("font_shadow_color",
+		Color(0, 0, 0, 0.9))
+	boton.add_theme_constant_override("shadow_offset_x", 1)
+	boton.add_theme_constant_override("shadow_offset_y", 2)
+	# Piedra oscura translúcida con filo de latón a la izquierda;
+	# hover/foco encienden la brasa. Nada de gris de motor.
+	boton.add_theme_stylebox_override("normal",
+		_estilo_boton(Color(0.07, 0.06, 0.08, 0.82),
+			Color(0.62, 0.47, 0.22)))
+	boton.add_theme_stylebox_override("hover",
+		_estilo_boton(Color(0.20, 0.10, 0.05, 0.92),
+			Color(1.0, 0.58, 0.22), 6))
+	boton.add_theme_stylebox_override("focus",
+		_estilo_boton(Color(0.16, 0.09, 0.05, 0.92),
+			Color(1.0, 0.72, 0.30), 6))
+	boton.add_theme_stylebox_override("pressed",
+		_estilo_boton(Color(0.30, 0.14, 0.05, 0.95),
+			Color(1.0, 0.80, 0.38), 6))
+	boton.add_theme_stylebox_override("disabled",
+		_estilo_boton(Color(0.05, 0.05, 0.06, 0.55),
+			Color(0.30, 0.26, 0.20), 2))
+	var icono_nombre: String = ICONOS_MENU.get(texto, "")
+	if icono_nombre != "":
+		var ruta_icono := "res://assets/ui/%s.png" % icono_nombre
+		if ResourceLoader.exists(ruta_icono):
+			boton.icon = load(ruta_icono)
+			boton.expand_icon = true
+			boton.add_theme_constant_override("icon_max_width", 30)
+			boton.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	boton.mouse_entered.connect(_boton_resaltar.bind(boton, true))
+	boton.mouse_exited.connect(_boton_resaltar.bind(boton, false))
+	boton.focus_entered.connect(_boton_resaltar.bind(boton, true))
+	boton.focus_exited.connect(_boton_resaltar.bind(boton, false))
+	boton.pressed.connect(_sonido_boton)
+	return boton
+
+
+## Resalte con presencia: el botón crece un pelo al pasar el
+## ratón o recibir foco de teclado/mando.
+func _boton_resaltar(boton: Button, activo: bool) -> void:
+	if boton.disabled:
+		return
+	boton.pivot_offset = boton.size * 0.5
+	var destino := Vector2.ONE * (1.035 if activo else 1.0)
+	var tween := create_tween()
+	tween.tween_property(boton, "scale", destino, 0.12) \
+		.set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+
+
+## Clic de interfaz si el autoload de audio está presente.
+func _sonido_boton() -> void:
+	var audio := get_node_or_null("/root/AudioManager")
+	if audio != null and audio.has_method("ui"):
+		audio.call("ui", "ui_clic")
+
+
+func _titulo(texto: String, tam: int = 26) -> Label:
+	var e := Label.new()
+	e.text = texto
+	e.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	e.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	if _fuente_display != null:
+		e.add_theme_font_override("font", _fuente_display)
+	e.add_theme_font_size_override("font_size", tam)
+	e.add_theme_color_override("font_color", Color(0.96, 0.83, 0.54))
+	e.add_theme_color_override("font_shadow_color",
+		Color(0, 0, 0, 0.95))
+	e.add_theme_constant_override("shadow_offset_x", 2)
+	e.add_theme_constant_override("shadow_offset_y", 3)
+	e.add_theme_color_override("font_outline_color",
+		Color(0.10, 0.05, 0.02, 0.9))
+	e.add_theme_constant_override("outline_size",
+		8 if tam >= 40 else 4)
+	return e
+
+
+func _texto(texto: String, tam: int = 16,
+		color: Color = Color(0.86, 0.82, 0.74)) -> Label:
+	var e := Label.new()
+	e.text = texto
+	e.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	e.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	e.add_theme_font_size_override("font_size", tam)
+	e.add_theme_color_override("font_color", color)
+	e.add_theme_color_override("font_shadow_color",
+		Color(0, 0, 0, 0.9))
+	e.add_theme_constant_override("shadow_offset_x", 1)
+	e.add_theme_constant_override("shadow_offset_y", 1)
+	return e
+
+
+func _emblema(tam: float) -> TextureRect:
+	var emblema := TextureRect.new()
+	if ResourceLoader.exists("res://assets/ui/emblema_velo.png"):
+		emblema.texture = load("res://assets/ui/emblema_velo.png")
+	emblema.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	emblema.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	emblema.custom_minimum_size = Vector2(tam, tam)
+	emblema.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	emblema.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return emblema
+
+
+func _separador() -> HSeparator:
+	var sep := HSeparator.new()
+	var estilo := StyleBoxLine.new()
+	estilo.color = Color(0.72, 0.54, 0.24, 0.85)
+	estilo.thickness = 2
+	sep.add_theme_stylebox_override("separator", estilo)
+	sep.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return sep
+
+
+## Fondo de pantalla: arte de la catedral-fortaleza (título para
+## título/menú, fondo_menu para el resto), velo para legibilidad,
+## ceniza cayendo y brasas subiendo. El mundo 3D se oculta tras
+## estas pantallas (main), así ningún sprite se transparenta.
+func _fondo_pantalla(es_titulo: bool = false) -> Control:
+	var raiz := Control.new()
+	raiz.set_anchors_preset(Control.PRESET_FULL_RECT)
+	raiz.visible = false
+	add_child(raiz)
+	var ruta := "res://assets/ui/fondo_titulo.png" if es_titulo \
+		else "res://assets/ui/fondo_menu.png"
+	if not ResourceLoader.exists(ruta):
+		ruta = "res://assets/ui/fondo_menu.png"
+	if ResourceLoader.exists(ruta):
+		var fondo := TextureRect.new()
+		fondo.texture = load(ruta)
+		fondo.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		fondo.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+		fondo.set_anchors_preset(Control.PRESET_FULL_RECT)
+		fondo.modulate = Color(1.02, 1.0, 1.0) if es_titulo \
+			else Color(0.72, 0.70, 0.74)
+		fondo.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		raiz.add_child(fondo)
+	var velo := ColorRect.new()
+	velo.color = Color(0.02, 0.02, 0.03, 0.16 if es_titulo else 0.48)
+	velo.set_anchors_preset(Control.PRESET_FULL_RECT)
+	velo.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	raiz.add_child(velo)
+	# Viñeta inferior para asentar texto y botones.
+	var sombra := ColorRect.new()
+	sombra.color = Color(0, 0, 0, 0.42)
+	_anclar(sombra, Control.PRESET_BOTTOM_WIDE,
+		Vector2(0, -190), Vector2(0, 190))
+	sombra.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	raiz.add_child(sombra)
+	raiz.add_child(_particulas_ceniza())
+	raiz.add_child(_particulas_brasa())
+	return raiz
+
+
+func _textura_punto() -> Texture2D:
+	if _textura_particula != null:
+		return _textura_particula
+	var tam := 32
+	var imagen := Image.create(tam, tam, false, Image.FORMAT_RGBA8)
+	for y in tam:
+		for x in tam:
+			var d := Vector2(x - tam / 2.0, y - tam / 2.0).length() \
+				/ (tam / 2.0)
+			var alfa := clampf(1.0 - d, 0.0, 1.0)
+			imagen.set_pixel(x, y, Color(1, 1, 1, alfa * alfa))
+	_textura_particula = ImageTexture.create_from_image(imagen)
+	return _textura_particula
+
+
+func _particulas_ceniza() -> CPUParticles2D:
+	var p := CPUParticles2D.new()
+	p.amount = 110
+	p.lifetime = 7.0
+	p.preprocess = 7.0
+	p.position = Vector2(640, -20)
+	p.emission_shape = CPUParticles2D.EMISSION_SHAPE_RECTANGLE
+	p.emission_rect_extents = Vector2(700, 10)
+	p.direction = Vector2(0.25, 1)
+	p.spread = 18.0
+	p.gravity = Vector2(6, 26)
+	p.initial_velocity_min = 14.0
+	p.initial_velocity_max = 34.0
+	p.scale_amount_min = 0.10
+	p.scale_amount_max = 0.30
+	p.color = Color(0.85, 0.82, 0.78, 0.55)
+	p.texture = _textura_punto()
+	return p
+
+
+func _particulas_brasa() -> CPUParticles2D:
+	var p := CPUParticles2D.new()
+	p.amount = 42
+	p.lifetime = 4.5
+	p.preprocess = 4.5
+	p.position = Vector2(640, 740)
+	p.emission_shape = CPUParticles2D.EMISSION_SHAPE_RECTANGLE
+	p.emission_rect_extents = Vector2(620, 10)
+	p.direction = Vector2(-0.15, -1)
+	p.spread = 22.0
+	p.gravity = Vector2(-4, -30)
+	p.initial_velocity_min = 22.0
+	p.initial_velocity_max = 52.0
+	p.scale_amount_min = 0.08
+	p.scale_amount_max = 0.22
+	p.color = Color(1.0, 0.55, 0.20, 0.85)
+	p.texture = _textura_punto()
+	return p
+
+
+## Entrada con presencia: la pantalla aparece fundiendo desde
+## negro ceniza en vez de aparecer de golpe.
+func _animar_entrada(raiz: Control) -> void:
+	raiz.modulate = Color(1, 1, 1, 0)
+	var tween := create_tween()
+	tween.tween_property(raiz, "modulate:a", 1.0, 0.45) \
+		.set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+
+
+func _centrar(panel: PanelContainer, ancho: float,
+		alto: float) -> void:
+	panel.set_anchors_preset(Control.PRESET_CENTER)
+	_paneles_centrados.append([panel, ancho, alto])
+	_ajustar_panel(panel, ancho, alto)
+
+
+## Con escala_ui alta el área útil se reduce (1280x720 / 1,5 =
+## 853x480) y un panel fijo de 1080x680 desbordaría con botones
+## inalcanzables: cada panel se escala para caber con margen.
+func reajustar_paneles() -> void:
+	for entrada in _paneles_centrados:
+		_ajustar_panel(entrada[0], float(entrada[1]),
+			float(entrada[2]))
+
+
+func _ajustar_panel(panel: PanelContainer, ancho: float,
+		alto: float) -> void:
+	var vista := Vector2(1280.0, 720.0)
+	if is_inside_tree():
+		vista = get_viewport().get_visible_rect().size
+	var escala := minf(1.0, minf((vista.x - 24.0) / ancho,
+		(vista.y - 24.0) / alto))
+	escala = maxf(escala, 0.1)
+	# Offsets explícitos: `position` bajo CanvasLayer dejaba el
+	# panel fuera de pantalla según el momento de la llamada.
+	panel.offset_left = -ancho * 0.5
+	panel.offset_top = -alto * 0.5
+	panel.offset_right = ancho * 0.5
+	panel.offset_bottom = alto * 0.5
+	panel.pivot_offset = Vector2(ancho, alto) * 0.5
+	panel.scale = Vector2.ONE * escala
+
+
+func _enfocar_primero(botones: Array) -> void:
+	for boton in botones:
+		if boton is Control and boton.visible \
+				and boton.focus_mode != Control.FOCUS_NONE \
+				and not (boton is BaseButton and boton.disabled):
+			(boton as Control).call_deferred("grab_focus")
+			return
+
+
+# ------------------------------------------------------------ pantallas
+
+func _crear_barra_jefe() -> void:
+	_jefe_panel = _panel(false)
+	_anclar(_jefe_panel, Control.PRESET_CENTER_TOP,
+		Vector2(-330, 14), Vector2(660, 78))
+	_jefe_panel.visible = false
+	_jefe_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_jefe_panel)
+	var caja := VBoxContainer.new()
+	caja.add_theme_constant_override("separation", 4)
+	caja.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_jefe_panel.add_child(caja)
+	_jefe_nombre = _titulo("", 22)
+	_jefe_nombre.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	caja.add_child(_jefe_nombre)
+	_jefe_barra = ProgressBar.new()
+	_jefe_barra.custom_minimum_size = Vector2(0, 22)
+	_jefe_barra.min_value = 0.0
+	_jefe_barra.max_value = 1.0
+	_jefe_barra.value = 1.0
+	_jefe_barra.show_percentage = false
+	_jefe_barra.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_jefe_barra.add_theme_stylebox_override("background",
+		_estilo(Color(0.08, 0.05, 0.05, 0.9), Color(0.45, 0.30, 0.16)))
+	_jefe_barra.add_theme_stylebox_override("fill",
+		_estilo(Color(0.62, 0.10, 0.08, 0.95), Color(0.85, 0.45, 0.20)))
+	caja.add_child(_jefe_barra)
+
+
+func _on_dificultad(id: String) -> void:
+	dificultad_elegida.emit(id)
+
+
+func _marcar_dificultad(registro: Dictionary, actual: String) -> void:
+	for id in registro:
+		var boton: Button = registro[id]
+		boton.modulate = Color(1.25, 1.12, 0.85) if id == actual \
+			else Color.WHITE
+
+
+## Pantalla de título: arte a pantalla completa, emblema y
+## título con tratamiento propio; cualquier tecla/clic entra
+## al menú principal. Es la primera imagen del juego.
+func _crear_titulo() -> void:
+	_titulo_pantalla = _fondo_pantalla(true)
+	_titulo_pantalla.mouse_filter = Control.MOUSE_FILTER_STOP
+	_titulo_pantalla.gui_input.connect(_on_titulo_input)
+	var caja := VBoxContainer.new()
+	caja.add_theme_constant_override("separation", 6)
+	_anclar(caja, Control.PRESET_CENTER_TOP,
+		Vector2(-520, 26), Vector2(1040, 430))
+	caja.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_titulo_pantalla.add_child(caja)
+	caja.add_child(_emblema(168.0))
+	var titulo := _titulo("VELO DE CENIZA", 84)
+	caja.add_child(titulo)
+	caja.add_child(_separador())
+	caja.add_child(_texto(
+		"— LA VIGILIA BAJO LA CENIZA —", 19,
+		Color(0.95, 0.78, 0.45)))
+	caja.add_child(_texto(
+		"4 episodios · 20 niveles · 4 secretos · 4 jefes", 16,
+		Color(0.84, 0.80, 0.72)))
+	_titulo_pulsa = _texto(
+		"Pulsa una tecla o haz clic para entrar en la vigilia",
+		21, Color(1.0, 0.88, 0.62))
+	_anclar(_titulo_pulsa, Control.PRESET_CENTER_BOTTOM,
+		Vector2(-520, -92), Vector2(1040, 34))
+	_titulo_pulsa.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_titulo_pantalla.add_child(_titulo_pulsa)
+	var version := _texto("v1.0 · FPS oscuro original en Godot 4",
+		13, Color(0.66, 0.62, 0.56))
+	_anclar(version, Control.PRESET_BOTTOM_RIGHT,
+		Vector2(-430, -34), Vector2(410, 22))
+	version.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	version.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_titulo_pantalla.add_child(version)
+
+
+func mostrar_titulo() -> void:
+	ocultar_pantallas()
+	_titulo_pantalla.visible = true
+	_animar_entrada(_titulo_pantalla)
+
+
+func _on_titulo_input(evento: InputEvent) -> void:
+	if not _titulo_pantalla.visible:
+		return
+	if (evento is InputEventMouseButton and evento.pressed) \
+			or evento is InputEventScreenTouch and evento.pressed:
+		_titulo_pantalla.visible = false
+		titulo_aceptado.emit()
+
+
+func _unhandled_key_input(evento: InputEvent) -> void:
+	if _titulo_pantalla != null and _titulo_pantalla.visible \
+			and evento is InputEventKey and evento.pressed \
+			and not evento.echo:
+		_titulo_pantalla.visible = false
+		titulo_aceptado.emit()
+		get_viewport().set_input_as_handled()
+
+
+## Menú principal sin panel plano: columna de mando a la
+## izquierda sobre el arte, emblema y título arriba, la puerta
+## de la catedral respirando a la derecha.
+func _crear_menu() -> void:
+	_menu = _fondo_pantalla(true)
+	var caja := VBoxContainer.new()
+	caja.add_theme_constant_override("separation", 9)
+	_anclar(caja, Control.PRESET_TOP_LEFT,
+		Vector2(64, 34), Vector2(430, 660))
+	_menu.add_child(caja)
+	var fila_titulo := HBoxContainer.new()
+	fila_titulo.add_theme_constant_override("separation", 12)
+	fila_titulo.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	caja.add_child(fila_titulo)
+	var emblema := _emblema(92.0)
+	emblema.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	fila_titulo.add_child(emblema)
+	var titulo := _titulo("VELO\nDE CENIZA", 44)
+	titulo.autowrap_mode = TextServer.AUTOWRAP_OFF
+	titulo.custom_minimum_size = Vector2(320, 112)
+	titulo.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	titulo.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	fila_titulo.add_child(titulo)
+	caja.add_child(_separador())
+	var descripcion := _texto(
+		"Campaña completa: 4 episodios, 20 niveles, "
+		+ "4 secretos y 4 jefes bajo la ceniza.", 15)
+	descripcion.custom_minimum_size = Vector2(430, 0)
+	descripcion.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	caja.add_child(descripcion)
+	_menu_info = _texto("", 14, Color(0.88, 0.76, 0.52))
+	_menu_info.custom_minimum_size = Vector2(430, 0)
+	_menu_info.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	caja.add_child(_menu_info)
+	_menu_boton_continuar = _boton("Continuar", 52.0)
+	_menu_boton_continuar.pressed.connect(
+		func() -> void: continuar_partida.emit())
+	caja.add_child(_menu_boton_continuar)
+	var boton_campana := _boton("Campaña", 52.0)
+	boton_campana.pressed.connect(
+		func() -> void: abrir_campana.emit())
+	caja.add_child(boton_campana)
+	var boton_cargar := _boton("Cargar partida", 52.0)
+	boton_cargar.pressed.connect(
+		func() -> void: abrir_cargar.emit())
+	caja.add_child(boton_cargar)
+	var boton_opciones := _boton("Opciones", 52.0)
+	boton_opciones.pressed.connect(
+		func() -> void: abrir_opciones.emit())
+	caja.add_child(boton_opciones)
+	var boton_creditos := _boton("Créditos", 52.0)
+	boton_creditos.pressed.connect(
+		func() -> void: abrir_creditos.emit())
+	caja.add_child(boton_creditos)
+	var boton_arena := _boton("Arena de combate", 52.0)
+	boton_arena.pressed.connect(func() -> void: arena.emit())
+	caja.add_child(boton_arena)
+	var boton_salir := _boton("Salir", 52.0)
+	boton_salir.pressed.connect(func() -> void: salir.emit())
+	caja.add_child(boton_salir)
+	var ayuda := _texto(
+		"WASD · ratón · E usar · Tab automapa · Esc pausa",
+		13, Color(0.72, 0.68, 0.62))
+	_anclar(ayuda, Control.PRESET_BOTTOM_LEFT,
+		Vector2(64, -36), Vector2(560, 22))
+	ayuda.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	ayuda.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_menu.add_child(ayuda)
+	_menu.set_meta("boton_campana", boton_campana)
+
+
+func mostrar_menu(dificultad_actual: String,
+		hay_continuar: bool = false,
+		corona_desbloqueada: bool = false,
+		info: String = "") -> void:
+	ocultar_pantallas()
+	_corona_desbloqueada = corona_desbloqueada
+	_dificultad_campana = dificultad_actual
+	_menu_boton_continuar.disabled = not hay_continuar
+	_menu_boton_continuar.text = "Continuar" if hay_continuar \
+		else "Continuar (sin autoguardado)"
+	_menu_info.text = info
+	_menu.visible = true
+	_animar_entrada(_menu)
+	_enfocar_primero([_menu_boton_continuar,
+		_menu.get_meta("boton_campana")])
+
+
+func _crear_pausa() -> void:
+	_pausa = _fondo_pantalla()
+	var panel := _panel()
+	_centrar(panel, 720.0, 712.0)
+	_pausa.add_child(panel)
+	var caja := VBoxContainer.new()
+	caja.add_theme_constant_override("separation", 9)
+	panel.add_child(caja)
+	caja.add_child(_titulo("VELO DE CENIZA — Pausa", 28))
+	caja.add_child(_separador())
+	_pausa_info = _texto("", 14, Color(0.80, 0.72, 0.52))
+	caja.add_child(_pausa_info)
+	var boton_continuar := _boton("Continuar", 52.0)
+	boton_continuar.pressed.connect(func() -> void: reanudar.emit())
+	caja.add_child(boton_continuar)
+	var boton_reintentar := _boton(
+		"Reintentar nivel (estado de entrada)", 52.0)
+	boton_reintentar.pressed.connect(func() -> void: reiniciar.emit())
+	caja.add_child(boton_reintentar)
+	var fila_guardado := HBoxContainer.new()
+	fila_guardado.add_theme_constant_override("separation", 8)
+	fila_guardado.alignment = BoxContainer.ALIGNMENT_CENTER
+	caja.add_child(fila_guardado)
+	var boton_guardar := _boton("Guardar partida", 52.0)
+	boton_guardar.custom_minimum_size = Vector2(170, 52)
+	boton_guardar.pressed.connect(
+		func() -> void: guardar_en.emit("__abrir__"))
+	fila_guardado.add_child(boton_guardar)
+	var boton_cargar_p := _boton("Cargar partida", 52.0)
+	boton_cargar_p.custom_minimum_size = Vector2(170, 52)
+	boton_cargar_p.pressed.connect(
+		func() -> void: abrir_cargar.emit())
+	fila_guardado.add_child(boton_cargar_p)
+	var boton_opciones_p := _boton("Opciones", 52.0)
+	boton_opciones_p.custom_minimum_size = Vector2(140, 52)
+	boton_opciones_p.pressed.connect(
+		func() -> void: abrir_opciones.emit())
+	fila_guardado.add_child(boton_opciones_p)
+	_pausa_boton_arena = _boton("Arena de combate", 52.0)
+	_pausa_boton_arena.pressed.connect(_on_boton_arena_pausa)
+	caja.add_child(_pausa_boton_arena)
+	caja.add_child(_texto(
+		"Cambiar dificultad reinicia el episodio actual:", 15,
+		Color(0.92, 0.80, 0.55)))
+	var fila := HBoxContainer.new()
+	fila.add_theme_constant_override("separation", 8)
+	fila.alignment = BoxContainer.ALIGNMENT_CENTER
+	caja.add_child(fila)
+	for entrada in DIFICULTADES:
+		var id: String = entrada[0]
+		var boton := _boton(String(entrada[1]), 52.0)
+		boton.custom_minimum_size = Vector2(118, 52)
+		boton.tooltip_text = String(entrada[2])
+		boton.pressed.connect(_on_dificultad.bind(id))
+		fila.add_child(boton)
+		_botones_dificultad_pausa[id] = boton
+	var boton_salir := _boton("Salir", 52.0)
+	boton_salir.pressed.connect(func() -> void: salir.emit())
+	caja.add_child(boton_salir)
+	_pausa.set_meta("boton_continuar", boton_continuar)
+
+
+
+
+func _on_boton_arena_pausa() -> void:
+	if _pausa_en_arena:
+		volver_episodio.emit()
+	else:
+		arena.emit()
+
+
+func mostrar_pausa(visible_pausa: bool, dificultad_actual: String = "",
+		info: String = "", en_arena: bool = false) -> void:
+	if not visible_pausa:
+		_pausa.visible = false
+		return
+	_pausa_en_arena = en_arena
+	_pausa_info.text = info
+	_pausa_boton_arena.text = "Volver al episodio" if en_arena \
+		else "Arena de combate"
+	_marcar_dificultad(_botones_dificultad_pausa, dificultad_actual)
+	_pausa.visible = true
+	_animar_entrada(_pausa)
+	_enfocar_primero([_pausa.get_meta("boton_continuar")])
+
+
+func _crear_fin() -> void:
+	_fin = _fondo_pantalla()
+	var panel := _panel()
+	_centrar(panel, 680.0, 660.0)
+	_fin.add_child(panel)
+	var caja := VBoxContainer.new()
+	caja.add_theme_constant_override("separation", 12)
+	panel.add_child(caja)
+	caja.add_child(_emblema(84.0))
+	_fin_titulo = _titulo("", 34)
+	caja.add_child(_fin_titulo)
+	caja.add_child(_separador())
+	_fin_detalle = _texto("", 17)
+	caja.add_child(_fin_detalle)
+	_fin_botones = VBoxContainer.new()
+	_fin_botones.add_theme_constant_override("separation", 10)
+	caja.add_child(_fin_botones)
+
+
+## acciones: Array de [id, etiqueta]; ids: reintentar, episodio,
+## arena, volver, menu, reintentar_carga, salir. Sin botones muertos:
+## cada id emite su señal y main decide el flujo.
+func mostrar_fin(titulo: String, detalle: String,
+		acciones: Array = [["reintentar", "Reintentar nivel"],
+			["episodio", "Reiniciar episodio (E1M1)"],
+			["arena", "Arena de combate"],
+			["salir", "Salir"]]) -> void:
+	ocultar_pantallas()
+	_fin_titulo.text = titulo
+	_fin_detalle.text = detalle
+	for hijo in _fin_botones.get_children():
+		hijo.queue_free()
+	var botones: Array = []
+	for accion in acciones:
+		var boton := _boton(String(accion[1]), 54.0)
+		boton.pressed.connect(_on_accion.bind(String(accion[0])))
+		_fin_botones.add_child(boton)
+		botones.append(boton)
+	_fin.visible = true
+	_animar_entrada(_fin)
+	_enfocar_primero(botones)
+
+
+func _on_accion(id: String) -> void:
+	match id:
+		"reintentar":
+			reiniciar.emit()
+		"episodio":
+			reiniciar_episodio.emit()
+		"arena":
+			arena.emit()
+		"volver":
+			volver_episodio.emit()
+		"campana":
+			abrir_campana.emit()
+		"siguiente_episodio":
+			siguiente_episodio.emit()
+		"menu":
+			menu_principal.emit()
+		"reintentar_carga":
+			reintentar_carga.emit()
+		"salir":
+			salir.emit()
+
+
+func _crear_eleccion() -> void:
+	_eleccion_panel = _fondo_pantalla()
+	var panel := _panel()
+	_centrar(panel, 1160.0, 712.0)
+	_eleccion_panel.add_child(panel)
+	var caja := VBoxContainer.new()
+	caja.add_theme_constant_override("separation", 10)
+	panel.add_child(caja)
+	_eleccion_titulo = _titulo("", 32)
+	caja.add_child(_eleccion_titulo)
+	_eleccion_detalle = _texto("", 15)
+	caja.add_child(_eleccion_detalle)
+	_eleccion_cartas = HBoxContainer.new()
+	_eleccion_cartas.add_theme_constant_override("separation", 16)
+	_eleccion_cartas.alignment = BoxContainer.ALIGNMENT_CENTER
+	caja.add_child(_eleccion_cartas)
+	caja.add_child(_texto(
+		"Elige una (clic, toque, flechas + Enter o teclas 1-3).",
+		14, Color(0.62, 0.60, 0.56)))
+
+
+## opciones: Array de Dictionary {id, nombre, descripcion, rareza,
+## icono} donde icono es una ruta de recurso o "" (se usa el marco del HUD
+## como respaldo si el arte aún no existe). tipo: carta|reliquia.
+func mostrar_eleccion(titulo: String, detalle: String,
+		opciones: Array, tipo: String) -> void:
+	ocultar_pantallas()
+	_eleccion_tipo = tipo
+	_eleccion_titulo.text = titulo
+	_eleccion_detalle.text = detalle
+	for hijo in _eleccion_cartas.get_children():
+		hijo.queue_free()
+	_eleccion_botones = []
+	if opciones.is_empty():
+		# Nunca una pantalla sin salida: continuar sin elegir.
+		var boton := _boton("Continuar", 64.0)
+		boton.custom_minimum_size = Vector2(320, 64)
+		boton.pressed.connect(_on_eleccion.bind(""))
+		_eleccion_cartas.add_child(boton)
+		_eleccion_botones.append(boton)
+	for i in opciones.size():
+		var opcion: Dictionary = opciones[i]
+		var boton := _boton("", 370.0)
+		boton.custom_minimum_size = Vector2(288, 370)
+		var color_rareza: Color = COLORES_RAREZA.get(
+			String(opcion.get("rareza", "")).to_lower(),
+			Color(0.62, 0.47, 0.22))
+		boton.add_theme_stylebox_override("normal",
+			_estilo_boton(Color(0.07, 0.06, 0.08, 0.92),
+				color_rareza, 5))
+		boton.add_theme_stylebox_override("hover",
+			_estilo_boton(Color(0.20, 0.10, 0.05, 0.95),
+				color_rareza.lightened(0.35), 7))
+		boton.add_theme_stylebox_override("focus",
+			_estilo_boton(Color(0.16, 0.09, 0.05, 0.95),
+				color_rareza.lightened(0.45), 7))
+		boton.pressed.connect(
+			_on_eleccion.bind(String(opcion.get("id", ""))))
+		var caja := VBoxContainer.new()
+		caja.add_theme_constant_override("separation", 8)
+		caja.set_anchors_preset(Control.PRESET_FULL_RECT)
+		caja.offset_left = 16
+		caja.offset_top = 16
+		caja.offset_right = -16
+		caja.offset_bottom = -16
+		caja.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		boton.add_child(caja)
+		var icono := TextureRect.new()
+		var ruta_icono := String(opcion.get("icono", ""))
+		if ruta_icono == "" or not ResourceLoader.exists(ruta_icono):
+			ruta_icono = "res://assets/ui/marco_hud.png"
+		if ResourceLoader.exists(ruta_icono):
+			icono.texture = load(ruta_icono)
+		icono.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		icono.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		icono.custom_minimum_size = Vector2(0, 160)
+		icono.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		caja.add_child(icono)
+		var nombre := _titulo(String(opcion.get("nombre",
+			opcion.get("id", "?"))), 23)
+		nombre.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		caja.add_child(nombre)
+		var rareza := String(opcion.get("rareza", ""))
+		var etiqueta_rareza := _texto(
+			"%d · %s" % [i + 1, rareza.capitalize()], 16,
+			COLORES_RAREZA.get(rareza.to_lower(),
+				Color(0.80, 0.76, 0.66)))
+		etiqueta_rareza.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		caja.add_child(etiqueta_rareza)
+		var descripcion := _texto(
+			String(opcion.get("descripcion", "")), 16)
+		descripcion.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		caja.add_child(descripcion)
+		_eleccion_cartas.add_child(boton)
+		_eleccion_botones.append(boton)
+	_eleccion_panel.visible = true
+	_animar_entrada(_eleccion_panel)
+	_enfocar_primero(_eleccion_botones)
+
+
+func _on_eleccion(id: String) -> void:
+	# Un solo avance: se oculta antes de emitir y main guarda estado.
+	if not _eleccion_panel.visible:
+		return
+	_eleccion_panel.visible = false
+	eleccion.emit(id, _eleccion_tipo)
+
+
+func ocultar_pantallas() -> void:
+	if _titulo_pantalla != null:
+		_titulo_pantalla.visible = false
+	_menu.visible = false
+	_pausa.visible = false
+	_fin.visible = false
+	_eleccion_panel.visible = false
+	if _campana != null:
+		_campana.visible = false
+	if _ranuras != null:
+		_ranuras.visible = false
+	if _opciones != null:
+		_opciones.visible = false
+	if _creditos != null:
+		_creditos.visible = false
+
+
+## Todo el HUD de combate solo en juego: en título/menús/pausa
+## ninguna etiqueta, arma ni icono se transparenta tras el arte.
+func mostrar_hud_combate(visible_combate: bool) -> void:
+	_combate_visible = visible_combate
+	for elemento in _elementos_combate:
+		(elemento as Control).visible = visible_combate
+	if not visible_combate:
+		_etiqueta_veneno.visible = false
+		_hitmarker.modulate.a = 0.0
+		_fogonazo.color.a = 0.0
+
+
+# ------------------------------------------------------------ táctil
+
+func _crear_tactil() -> void:
+	_joy_base = Control.new()
+	_anclar(_joy_base, Control.PRESET_BOTTOM_LEFT,
+		Vector2(30, -330), Vector2(160, 160))
+	_joy_base.visible = false
+	add_child(_joy_base)
+	_joy_boton = ColorRect.new()
+	_joy_boton.color = Color(0.8, 0.7, 0.5, 0.35)
+	_joy_boton.size = Vector2(64, 64)
+	_joy_boton.position = Vector2(48, 48)
+	_joy_base.add_child(_joy_boton)
+	var botones := [
+		["Disparar", Vector2(-150, -300)], ["Usar", Vector2(-270, -210)],
+		["Saltar", Vector2(-150, -190)], ["Arma", Vector2(-270, -300)],
+		["Recargar", Vector2(-390, -210)],
+		["Mapa", Vector2(-150, -410)],
+		["Pausa", Vector2(-150, 16)],
 	]
-	for definition in order_defs:
-		var order_id: StringName = definition[0]
-		var order_button: Button = _make_button(order_row,
-				String(definition[1]),
-				func() -> void: unit_order_requested.emit(order_id))
-		order_button.visible = false
-		_order_buttons[order_id] = order_button
-	_retreat_button = _make_button(order_row,
-			"Retirarse a la entrada (R)",
-			func() -> void:
-				unit_order_requested.emit(&"dungeon_retreat"))
-	_retreat_button.visible = false
-	_exit_dungeon_button = _make_button(order_row,
-			"Salir (T, en la entrada)",
-			func() -> void:
-				unit_order_requested.emit(&"dungeon_exit"))
-	_exit_dungeon_button.visible = false
-	# Reclutamiento (cuartel construido seleccionado).
-	_recruit_box = VBoxContainer.new()
-	_recruit_box.add_theme_constant_override("separation", 4)
-	_selection_box.add_child(_recruit_box)
-	var recruit_title: Label = _make_label(_recruit_box,
-			"Reclutar", 15)
-	recruit_title.tooltip_text = \
-			"Coste al ordenar; cola máxima 5 por cuartel. " \
-			+ "Cancelar devuelve el coste completo de la última."
-	var recruit_grid: GridContainer = GridContainer.new()
-	recruit_grid.columns = 2
-	recruit_grid.add_theme_constant_override("h_separation", 6)
-	recruit_grid.add_theme_constant_override("v_separation", 6)
-	_recruit_box.add_child(recruit_grid)
-	for type_id: StringName in UnitCatalog.ORDER:
-		var button: Button = Button.new()
-		button.focus_mode = Control.FOCUS_NONE
-		button.add_theme_font_size_override("font_size", 13)
-		button.custom_minimum_size = Vector2(150.0, 52.0)
-		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		_style_button(button)
-		var icon_path: String = UNIT_ICON_PATHS.get(type_id, "")
-		if icon_path != "" and ResourceLoader.exists(icon_path):
-			var resource: Resource = load(icon_path)
-			if resource is Texture2D:
-				button.icon = resource as Texture2D
-				button.expand_icon = true
-				button.icon_alignment = HORIZONTAL_ALIGNMENT_LEFT
-		button.pressed.connect(func() -> void:
-				recruit_requested.emit(_selected_instance_id,
-						type_id))
-		recruit_grid.add_child(button)
-		_recruit_buttons[type_id] = button
-	_queue_label = _make_label(_recruit_box, "Cola: —", 13)
-	_queue_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_queue_label.custom_minimum_size.x = 300.0
-	_cancel_recruit_button = _make_button(_recruit_box,
-			"Cancelar última (reembolso completo)",
-			func() -> void: cancel_recruit_requested.emit(
-					_selected_instance_id))
-	_recruit_box.visible = false
-	_selection_box.visible = false
-	var separator: HSeparator = HSeparator.new()
-	column.add_child(separator)
-
-	# --- Construcción ---
-	var build_title: Label = _make_label(column, "Construir", 16)
-	build_title.tooltip_text = \
-			"Elige un edificio y haz clic en una casilla revelada. " \
-			+ "Clic derecho o Esc cancela. Mayús+clic coloca varias."
-	_build_scroll = ScrollContainer.new()
-	# FOCUS_NONE también en el scroll: si tomara el foco, Espacio
-	# dejaría de llegar a la pausa.
-	_build_scroll.focus_mode = Control.FOCUS_NONE
-	_build_scroll.mouse_filter = Control.MOUSE_FILTER_STOP
-	_build_scroll.horizontal_scroll_mode = \
-			ScrollContainer.SCROLL_MODE_DISABLED
-	_build_scroll.custom_minimum_size = Vector2(316.0, 276.0)
-	column.add_child(_build_scroll)
-	_build_grid = GridContainer.new()
-	_build_grid.columns = 2
-	_build_grid.add_theme_constant_override("h_separation", 6)
-	_build_grid.add_theme_constant_override("v_separation", 6)
-	_build_grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_build_scroll.add_child(_build_grid)
-	for building_id: StringName in BuildingCatalog.buildable_ids():
-		var entry: Dictionary = building_info(building_id)
-		var button: Button = Button.new()
-		button.focus_mode = Control.FOCUS_NONE
-		button.toggle_mode = true
-		button.add_theme_font_size_override("font_size", 14)
-		button.custom_minimum_size = Vector2(150.0, 56.0)
-		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		_style_button(button)
-		button.text = "%s\n%s" % [String(entry["name"]),
-				cost_text(entry["cost"])]
-		# Icono del sprite real del edificio (set dark integrado).
-		var icon: Texture2D = _building_icon(building_id)
-		if icon != null:
-			button.icon = icon
-			button.expand_icon = true
-			button.icon_alignment = HORIZONTAL_ALIGNMENT_LEFT
-		button.tooltip_text = "%s — %s\n%s" % [String(entry["name"]),
-				cost_text(entry["cost"]), String(entry["hint"])]
-		# Captura por valor: building_id es local de la iteración.
-		button.pressed.connect(
-				func() -> void: build_requested.emit(building_id))
-		_build_grid.add_child(button)
-		_build_buttons[building_id] = button
-
-	_train_button = Button.new()
-	_train_button.focus_mode = Control.FOCUS_NONE
-	_train_button.custom_minimum_size = Vector2(0, 40)
-	_train_button.add_theme_font_size_override("font_size", 14)
-	_train_button.text = "Entrenar trabajador\n%s" % cost_text(TRAIN_COST)
-	_style_button(_train_button)
-	_train_button.tooltip_text = \
-			"Se entrena en el centro de mando (10 s). " \
-			+ "Cuesta %s." % cost_text(TRAIN_COST)
-	_train_button.pressed.connect(
-			func() -> void: train_worker_requested.emit())
-	column.add_child(_train_button)
-
-	_auto_assign_check = CheckBox.new()
-	_auto_assign_check.focus_mode = Control.FOCUS_NONE
-	_auto_assign_check.add_theme_font_size_override("font_size", 14)
-	DarkTheme.style_check(_auto_assign_check)
-	_auto_assign_check.text = "Auto-asignación"
-	_auto_assign_check.tooltip_text = \
-			"Los trabajadores sin tarea recolectan solos del " \
-			+ "depósito descubierto más cercano."
-	_auto_assign_check.toggled.connect(
-			func(enabled: bool) -> void: auto_assign_changed.emit(enabled))
-	column.add_child(_auto_assign_check)
-
-	var help_label: Label = _make_label(column,
-			"Clic en unidad: seleccionar · Ctrl+arrastre: grupo · "
-			+ "clic derecho: mover/atacar · F atacar-mover · "
-			+ "P patrullar · H mantener · X detener · "
-			+ "clic en criatura: cazar · clic en entrada de "
-			+ "mazmorra descubierta: inspeccionar/entrar · dentro: "
-			+ "clic suelo mover, clic enemigo atacar, H mantener, "
-			+ "R retirarse, T salir", 12)
-	help_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	help_label.custom_minimum_size.x = 300.0
-	help_label.add_theme_color_override(
-			"font_color", Color(0.62, 0.58, 0.50))
+	for par in botones:
+		var boton := Button.new()
+		boton.text = par[0]
+		boton.custom_minimum_size = Vector2(104, 72)
+		boton.size = Vector2(104, 72)
+		boton.focus_mode = Control.FOCUS_NONE
+		_anclar(boton, Control.PRESET_BOTTOM_RIGHT
+			if par[0] != "Pausa" else Control.PRESET_TOP_RIGHT,
+			par[1], Vector2(104, 72))
+		boton.visible = false
+		match par[0]:
+			"Disparar":
+				boton.button_down.connect(
+					func() -> void: disparar_tactil = true)
+				boton.button_up.connect(
+					func() -> void: disparar_tactil = false)
+			"Usar":
+				boton.button_down.connect(
+					func() -> void: usar_tactil = true)
+			"Saltar":
+				boton.button_down.connect(
+					func() -> void: saltar_tactil = true)
+			"Arma":
+				boton.button_down.connect(
+					func() -> void: arma_siguiente_tactil = true)
+			"Recargar":
+				boton.button_down.connect(
+					func() -> void: recargar_tactil = true)
+			"Mapa":
+				boton.button_down.connect(
+					func() -> void: mapa_tactil = true)
+			"Pausa":
+				# Esc táctil: misma acción que la tecla, la procesa main.
+				boton.button_down.connect(func() -> void:
+					var evento := InputEventAction.new()
+					evento.action = "pause_game"
+					evento.pressed = true
+					Input.parse_input_event(evento))
+		add_child(boton)
+		_botones_tactiles.append(boton)
 
 
-## Botón sombrío de piedra/madera con borde de latón viejo;
-## pulsado en rojo sangre apagado, deshabilitado casi negro.
-func _style_button(button: Button) -> void:
-	DarkTheme.style_button(button)
+## Controles táctiles solo jugando: en menú/elección/fin los botones
+## de pantalla mandan y el joystick no debe robar toques.
+func set_controles_tactiles(activos: bool) -> void:
+	_tactil_activo = activos and DisplayServer.is_touchscreen_available()
+	_joy_base.visible = _tactil_activo
+	for boton in _botones_tactiles:
+		boton.visible = _tactil_activo
+	if not activos:
+		_joy_id = -1
+		eje_tactil = Vector2.ZERO
+		mirar_delta = Vector2.ZERO
+		disparar_tactil = false
+		usar_tactil = false
+		saltar_tactil = false
+		recargar_tactil = false
+		mapa_tactil = false
+		arma_siguiente_tactil = false
+		if _joy_boton != null:
+			_joy_boton.position = Vector2(48, 48)
 
 
-func _make_label(parent: Control, text: String, font_size: int) -> Label:
-	var label: Label = Label.new()
-	label.text = text
-	label.clip_text = false
-	# IGNORE: el clic atraviesa la etiqueta y lo consume el panel.
-	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	DarkTheme.style_label(label, font_size, COLOR_BONE)
-	label.add_theme_font_size_override("font_size", font_size)
-	parent.add_child(label)
-	return label
+func _sobre_boton_tactil(posicion: Vector2) -> bool:
+	for boton in _botones_tactiles:
+		if boton.visible and boton.get_global_rect().has_point(posicion):
+			return true
+	return false
 
 
-func _make_button(parent: Control, text: String,
-		on_pressed: Callable) -> Button:
-	var button: Button = Button.new()
-	button.focus_mode = Control.FOCUS_NONE
-	button.add_theme_font_size_override("font_size", 14)
-	# Objetivo táctil mínimo ~40 px (QA Fase 9).
-	button.custom_minimum_size = Vector2(0, 40)
-	button.text = text
-	_style_button(button)
-	button.pressed.connect(on_pressed)
-	parent.add_child(button)
-	return button
+## dormidos: solo con Campana de vigía (la sim devuelve []
+## sin la reliquia); ver automap_view.mostrar.
+func mostrar_automapa(lineas: Array, jugador: Vector2,
+		yaw: float, dormidos: Array = []) -> void:
+	_automapa.mostrar(lineas, jugador, yaw, dormidos)
 
 
-## Ventana pequeña: una columna de botones y scroll más bajo para
-## que el panel izquierdo no tape el superior ni el minimapa.
-## Ventana grande: dos columnas y altura para ver casi todo sin
-## scroll. Nunca se expulsa un control fuera de pantalla.
-func _apply_responsive_layout() -> void:
-	if _build_grid == null:
-		return
-	var viewport_size: Vector2 = get_viewport().get_visible_rect().size
-	if viewport_size.x < 900.0:
-		_build_grid.columns = 1
-		_build_scroll.custom_minimum_size.x = 196.0
-		_selection_info.custom_minimum_size.x = 196.0
+func ocultar_automapa() -> void:
+	_automapa.ocultar()
+
+
+func mensaje(texto: String, segundos: float = 2.6) -> void:
+	_mensaje_t = segundos
+	_etiqueta_mensaje.text = texto
+
+
+func _nombre_recogida(tipo: String) -> String:
+	var nombres := {
+		"vida": "vida", "armadura_cuero": "armadura de cuero",
+		"armadura_placas": "armadura de placas",
+		"municion_cartuchos": "cartuchos",
+		"municion_virotes": "virotes",
+		"municion_cristales": "cristales",
+		"municion_aceite": "aceite",
+		"municion_nucleos": "núcleos",
+		"sigilo_brasa": "sigilo de brasa",
+		"sigilo_velo": "sigilo de velo",
+		"sigilo_ceniza": "sigilo de ceniza",
+		"arma_escopeta": "escopeta de trinchera",
+		"arma_ballesta": "ballesta de repetición",
+		"arma_cetro": "cetro de cristal",
+		"arma_incensario": "incensario de guerra",
+		"arma_canon": "cañón de asedio portátil",
+	}
+	return String(nombres.get(tipo, tipo.replace("_", " ")))
+
+
+func _nombre_enemigo(tipo_crudo: String) -> String:
+	var tipo := tipo_crudo.trim_prefix("enemigo_") \
+		.trim_prefix("jefe_")
+	var defn: Dictionary = EnemyCatalog.ENEMIGOS.get(tipo, {})
+	if defn.has("nombre"):
+		return String(defn["nombre"])
+	return tipo.replace("_", " ").capitalize()
+
+
+# ------------------------------------------------------------ eventos
+
+func procesar_eventos(eventos: Array, yaw_jugador: float) -> void:
+	for e in eventos:
+		match String(e.get("tipo", "")):
+			"disparo":
+				_retroceso = 1.0
+				if e.get("arma", "") != "daga":
+					_fogonazo_t = 0.07
+			"impacto_enemigo", "enemigo_danado", "jefe_danado":
+				_hitmarker_t = 0.16
+			"jugador_danado":
+				_flash_t = 0.45
+				if e.get("tiene_angulo", false):
+					_flecha_t = 0.9
+					var relativo: float = wrapf(
+						yaw_jugador - float(e.get("angulo_desde", 0.0)),
+						-PI, PI)
+					_flecha_dano.rotation = -relativo
+			"jugador_envenenado", "veneno_aplicado":
+				var duracion := float(e.get("duracion_s",
+					e.get("duracion", 0.0)))
+				if duracion <= 0.0 and e.has("duracion_ticks"):
+					duracion = float(e["duracion_ticks"]) / 60.0
+				_veneno_t = maxf(_veneno_t,
+					duracion if duracion > 0.0 else 4.0)
+				mensaje("¡Veneno en la sangre!", 2.2)
+			"veneno_fin", "jugador_desvenenado", "veneno_termina":
+				_veneno_t = 0.0
+			"recogida", "botin":
+				mensaje("Recogido: %s"
+					% _nombre_recogida(String(e.get("recogida", ""))),
+					2.4)
+			"enemigo_muere":
+				mensaje("%s ha caído"
+					% _nombre_enemigo(String(e.get("enemigo", ""))), 2.4)
+			"jefe_aparece":
+				_jefe_visible_forzado = true
+				mensaje("⚔ %s" % String(e.get("nombre",
+					_nombre_enemigo(String(e.get("jefe",
+						e.get("id", "jefe")))))), 3.6)
+			"jefe_fase":
+				_jefe_visible_forzado = true
+				mensaje("%s — ¡fase %s!" % [
+					String(e.get("nombre", "El jefe")),
+					str(e.get("fase", "?"))], 3.0)
+			"jefe_muere":
+				_jefe_visible_forzado = false
+				_jefe_panel.visible = false
+				mensaje("%s ha caído. La catedral respira."
+					% String(e.get("nombre", "El jefe")), 4.0)
+			"escudo_cristales_levanta":
+				mensaje("El Cantor Mayor se protege tras sus cristales. "
+					+ "Rómpelos para herirlo.", 3.4)
+			"escudo_cristales_cae":
+				mensaje("¡El escudo de cristales ha caído!", 3.0)
+			"jefe_furia":
+				mensaje("¡Vharok entra en furia!", 3.0)
+			"cantor_resucita", "enemigo_resucita":
+				mensaje("El Cantor levanta a los caídos…", 2.8)
+			"secreto_cercano":
+				# Sin spam: solo si no hay otro mensaje en pantalla.
+				if _mensaje_t <= 0.0:
+					mensaje("Algo resuena tras la pared…", 2.0)
+			"carta_aplicada":
+				mensaje("Carta activa: %s" % String(e.get("nombre",
+					String(e.get("carta", e.get("id", "")))
+						.replace("_", " ").capitalize())), 3.2)
+			"reliquia_aplicada":
+				mensaje("Reliquia: %s" % String(e.get("nombre",
+					String(e.get("reliquia", e.get("id", "")))
+						.replace("_", " ").capitalize())), 3.2)
+			"recarga_inicio":
+				mensaje("Recargando…", 1.2)
+			"sigilo_falta":
+				mensaje("Sellado. Necesitas el sigilo de %s."
+					% String(e.get("sigilo", "")))
+			"secreto_encontrado":
+				mensaje("¡Secreto encontrado! (%d de %d)"
+					% [int(e.get("encontrados", 0)),
+						int(e.get("total", 0))], 3.2)
+			"pared_secreta_abre":
+				mensaje("La pared se mueve…")
+			"interruptor":
+				mensaje("Algo se mueve en la catedral…")
+			"trampa_activada":
+				mensaje("¡El techo cae!", 1.6)
+			"teletransporte":
+				mensaje("La ceniza te escupe en otro lugar.")
+			"movil_inicio":
+				if e.get("movil", "") == "ascensor":
+					mensaje("El ascensor se mueve.", 1.6)
+
+
+# ------------------------------------------------------------ actualizar
+
+## extra (opcional, lo construye main): {dificultad: String,
+## progresion_texto: String con cartas/reliquias y magnitudes}.
+func actualizar(sim: CombatSim, nombre_sala: String, delta: float,
+		moviendo: bool, extra: Dictionary = {}) -> void:
+	_tiempo += delta
+	if _titulo_pantalla != null and _titulo_pantalla.visible \
+			and _titulo_pulsa != null:
+		_titulo_pulsa.modulate.a = 0.62 \
+			+ 0.38 * absf(sin(_tiempo * 2.2))
+	_etiqueta_sala.text = nombre_sala
+	var dificultad := String(extra.get("dificultad", ""))
+	_etiqueta_estado.text = "Enemigos restantes: %d · Eliminados: %d%s" \
+		% [sim.enemigos_vivos().size(), sim.eliminados,
+			" · " + dificultad if dificultad != "" else ""]
+	var texto_prog := String(extra.get("progresion_texto", ""))
+	_etiqueta_progresion.text = texto_prog
+	_etiqueta_progresion.visible = _combate_visible \
+		and texto_prog != ""
+	_etiqueta_vida.text = str(int(ceil(sim.vida)))
+	_etiqueta_vida.add_theme_color_override("font_color",
+		Color(0.95, 0.40, 0.32) if sim.vida <= 30.0
+		else Color(0.92, 0.85, 0.70))
+	_actualizar_veneno(sim, delta)
+	_actualizar_jefe(sim)
+	_etiqueta_armadura.text = "%d %s" % [int(ceil(sim.armadura)),
+		sim.tipo_armadura]
+	var defn: Dictionary = WeaponCatalog.ARMAS.get(sim.arma_actual, {})
+	_etiqueta_arma.text = String(defn.get("nombre", sim.arma_actual)) + (
+		" (recargando)" if sim.arma_estado == "recargando" else "")
+	if String(defn.get("municion", "")) == "":
+		_etiqueta_municion.text = "—"
+	elif int(defn.get("cargador", 0)) > 0:
+		_etiqueta_municion.text = "%d / %d" % [
+			int(sim.cargadores.get(sim.arma_actual, 0)),
+			int(sim.municion.get(defn["municion"], 0))]
 	else:
-		_build_grid.columns = 2
-		_build_scroll.custom_minimum_size.x = 316.0
-		_selection_info.custom_minimum_size.x = 300.0
-	# Deja sitio al panel superior (~110) y al resto de la columna
-	# izquierda (título, entrenar, auto-asignación, selección).
-	var available: float = viewport_size.y - 360.0
-	if _selection_box.visible:
-		available -= 130.0
-	if _recruit_box != null and _recruit_box.visible:
-		available -= 230.0
-	_build_scroll.custom_minimum_size.y = clampf(available, 112.0, 312.0)
-	# En ventana estrecha la semilla cede su sitio a los controles.
-	_seed_label.visible = viewport_size.x >= 820.0
-	# Panel Fase 5: más estrecho en ventana pequeña y con scroll;
-	# nunca tapa el minimapa (abajo a la derecha) ni el panel
-	# superior. En ventana baja sube y el scroll hace el resto.
-	if _phase5_panel != null:
-		var panel_width: float = 312.0 if viewport_size.x >= 900.0 \
-				else 238.0
-		_phase5_panel.offset_left = -(panel_width + 12.0)
-		_phase5_panel.offset_top = 160.0 \
-				if viewport_size.y >= 620.0 else 128.0
-		_phase5_toggle.offset_left = -(panel_width + 12.0)
-		_phase5_toggle.offset_top = _phase5_panel.offset_top - 44.0
-		_phase5_toggle.offset_bottom = _phase5_panel.offset_top - 4.0
+		_etiqueta_municion.text = str(
+			int(sim.municion.get(defn["municion"], 0)))
+	for sigilo in _iconos_sigilo:
+		_iconos_sigilo[sigilo].modulate = Color(1, 1, 1,
+			1.0 if sim.sigilos.has(sigilo) else 0.18)
+	if _arma_actual_mostrada != sim.arma_actual:
+		_arma_actual_mostrada = sim.arma_actual
+		var ruta := "res://assets/sprites/%s.png" \
+			% String(defn.get("sprite", ""))
+		_arma.texture = load(ruta) if ResourceLoader.exists(ruta) \
+			else null
+		_arma_tam = float(TAM_ARMA.get(sim.arma_actual, 340.0))
+	_retroceso = maxf(0.0, _retroceso - delta * 7.0)
+	var balanceo := sin(_tiempo * 9.0) * 8.0 \
+		if moviendo and bobbing_activo else 0.0
+	var bajada := 130.0 if sim.arma_estado in ["bajando", "subiendo"] \
+		else 0.0
+	# Vista de arma abajo a la derecha, ~47 % del alto de pantalla
+	# (antes 460 px y, por el anclaje roto, fuera de pantalla).
+	var desplaza := Vector2(balanceo * 0.6,
+		absf(balanceo) + _retroceso * 26.0 + bajada)
+	_arma.offset_left = -30.0 - _arma_tam + desplaza.x
+	_arma.offset_right = -30.0 + desplaza.x
+	_arma.offset_top = 12.0 - _arma_tam + desplaza.y
+	_arma.offset_bottom = 12.0 + desplaza.y
+	_fogonazo_t = maxf(0.0, _fogonazo_t - delta)
+	_fogonazo.color.a = 0.75 if _fogonazo_t > 0.0 else 0.0
+	_hitmarker_t = maxf(0.0, _hitmarker_t - delta)
+	_hitmarker.modulate.a = 1.0 if _hitmarker_t > 0.0 else 0.0
+	_flash_t = maxf(0.0, _flash_t - delta)
+	_flash_dano.color.a = _flash_t * 0.75
+	_flecha_t = maxf(0.0, _flecha_t - delta)
+	_flecha_dano.modulate.a = clampf(_flecha_t, 0.0, 1.0)
+	_mensaje_t = maxf(0.0, _mensaje_t - delta)
+	if _mensaje_t <= 0.0:
+		_etiqueta_mensaje.text = ""
 
 
-# --- API hacia la escena principal (solo presentación) ---
-
-func set_dangers_remaining(value: int) -> void:
-	_dangers_label.text = "Peligros: %d" % value
-
-
-func set_status(text: String) -> void:
-	_status_label.text = text
-
-
-func set_seed(seed_value: int) -> void:
-	_seed_label.text = "Semilla: %d" % seed_value
-
-
-func set_tile_info(text: String) -> void:
-	_tile_label.text = text
-
-
-func set_difficulty(index: int) -> void:
-	_difficulty_option.selected = index
-
-
-func set_paused(paused: bool) -> void:
-	if _pause_button != null:
-		_pause_button.text = "Seguir" if paused else "Pausa"
-
-
-func set_speed_label(speed: float) -> void:
-	if _speed_button != null:
-		_speed_button.text = ("%s×" % str(speed)).replace(".0", "")
-
-
-## Refresca recursos/población/botones desde un snapshot de la sim.
-## amounts: tamaño 7 por índice de recurso. train_reason vacío =
-## se puede entrenar; si no, es el motivo visible de deshabilitado.
-func update_settlement(amounts: Array, capacity: int, population: int,
-		pop_cap: int, starving: bool, has_house: bool,
-		build_mode_id: StringName, auto_assign: bool,
-		train_reason: String, has_wall: bool = false) -> void:
-	for resource: int in range(1, 7):
-		var amount: int = 0
-		if resource < amounts.size():
-			amount = int(amounts[resource])
-		_resource_labels[resource].text = "%s: %d/%d" % [
-			RESOURCE_SHORT[resource], amount, capacity]
-	# Alimentos en rojo si hay hambre: aviso sin robar el estado.
-	_resource_labels[WorldData.ResourceType.FOOD] \
-			.add_theme_color_override("font_color",
-				COLOR_BLOOD if starving
-				else RESOURCE_COLORS[WorldData.ResourceType.FOOD])
-	_population_label.text = "Población: %d/%d" % [population, pop_cap]
-	_auto_assign_check.set_pressed_no_signal(auto_assign)
-	_train_button.disabled = train_reason != ""
-	_train_button.text = "Entrenar trabajador\n%s" % cost_text(TRAIN_COST)
-	if train_reason != "":
-		_train_button.text += "\n(%s)" % train_reason
-	for building_id: StringName in BuildingCatalog.buildable_ids():
-		var entry: Dictionary = building_info(building_id)
-		var button: Button = _build_buttons[building_id]
-		var reason: String = ""
-		if _campaign_locked_buildings.has(building_id):
-			reason = "se desbloquea en otra región"
-		elif entry["prereq"] == &"house" and not has_house:
-			reason = "requiere Casa"
-		elif entry["prereq"] == &"wall" and not has_wall:
-			reason = "requiere Muralla"
-		elif not _can_afford(amounts, entry["cost"]):
-			reason = "sin recursos"
-		button.disabled = reason != ""
-		button.set_pressed_no_signal(building_id == build_mode_id)
-		button.text = "%s\n%s" % [String(entry["name"]),
-				cost_text(entry["cost"])]
-		if reason != "":
-			button.text += "\n(%s)" % reason
-		button.tooltip_text = "%s — %s\n%s" % [String(entry["name"]),
-				cost_text(entry["cost"]), String(entry["hint"])]
-		if reason != "":
-			button.tooltip_text += "\nNo disponible: %s." % reason
-
-
-func _can_afford(amounts: Array, cost: Dictionary) -> bool:
-	for resource: Variant in cost.keys():
-		var index: int = int(resource)
-		var have: int = int(amounts[index]) if index < amounts.size() else 0
-		if have < int(cost[resource]):
-			return false
-	return true
-
-
-## info: title, lines, instance_id y etiquetas/visibilidad de los
-## botones (upgrade_label/can_upgrade, repair_label/can_repair,
-## demolish_label/can_demolish). Lo prepara la escena principal.
-func _hide_military_selection() -> void:
-	_attack_enemy_button.visible = false
-	_enter_dungeon_button.visible = false
-	_attack_dungeon_enemy_button.visible = false
-	_retreat_button.visible = false
-	_exit_dungeon_button.visible = false
-	for order_id: Variant in _order_buttons.keys():
-		var button: Button = _order_buttons[order_id]
-		button.visible = false
-	_recruit_box.visible = false
-
-
-func show_building_selection(info: Dictionary) -> void:
-	_selected_instance_id = int(info.get("instance_id", -1))
-	_selected_worker_id = -1
-	_selected_creature_id = -1
-	_selected_enemy_id = -1
-	_hide_military_selection()
-	_selection_title.text = String(info.get("title", "Edificio"))
-	_selection_info.text = String(info.get("lines", ""))
-	_upgrade_button.visible = bool(info.get("can_upgrade", false))
-	_upgrade_button.text = String(info.get("upgrade_label", "Mejorar"))
-	_repair_button.visible = bool(info.get("can_repair", false))
-	_repair_button.text = String(info.get("repair_label", "Reparar"))
-	_work_button.visible = bool(info.get("can_work", false))
-	_work_button.text = String(info.get("work_label", "Trabajar"))
-	_demolish_button.visible = bool(info.get("can_demolish", false))
-	_demolish_button.text = String(info.get("demolish_label", "Demoler"))
-	_stop_button.visible = false
-	_hunt_button.visible = false
-	# Panel de reclutamiento si es cuartel construido.
-	var recruit: Array = info.get("recruit", [])
-	if not recruit.is_empty():
-		_recruit_box.visible = true
-		for item in recruit:
-			var entry: Dictionary = item
-			var type_id: StringName = entry.get("type_id", &"")
-			if not _recruit_buttons.has(type_id):
-				continue
-			var button: Button = _recruit_buttons[type_id]
-			button.text = String(entry.get("label", ""))
-			button.tooltip_text = String(entry.get("tooltip", ""))
-			button.disabled = bool(entry.get("disabled", false))
-		_queue_label.text = String(info.get("queue_text", "Cola: —"))
-		_cancel_recruit_button.disabled = \
-				not bool(info.get("can_cancel_recruit", false))
-	_selection_box.visible = true
-	_apply_responsive_layout()
-
-
-## info: title, lines, worker_id.
-func show_worker_selection(info: Dictionary) -> void:
-	_selected_worker_id = int(info.get("worker_id", -1))
-	_selected_instance_id = -1
-	_selected_creature_id = -1
-	_selected_enemy_id = -1
-	_hide_military_selection()
-	_selection_title.text = String(info.get("title", "Trabajador"))
-	_selection_info.text = String(info.get("lines", ""))
-	_upgrade_button.visible = false
-	_repair_button.visible = false
-	_work_button.visible = false
-	_demolish_button.visible = false
-	_stop_button.visible = true
-	_stop_button.text = "Detener"
-	_hunt_button.visible = false
-	_selection_box.visible = true
-	_apply_responsive_layout()
-
-
-## info: title, lines, creature_id. Botón Cazar siempre visible:
-## la orden repetida no duplica tarea (la sim sube prioridad).
-func show_creature_selection(info: Dictionary) -> void:
-	_selected_creature_id = int(info.get("creature_id", -1))
-	_selected_instance_id = -1
-	_selected_worker_id = -1
-	_selected_enemy_id = -1
-	_hide_military_selection()
-	_selection_title.text = String(info.get("title", "Criatura"))
-	_selection_info.text = String(info.get("lines", ""))
-	_upgrade_button.visible = false
-	_repair_button.visible = false
-	_work_button.visible = false
-	_demolish_button.visible = false
-	_stop_button.visible = false
-	_hunt_button.visible = true
-	_hunt_button.text = "Cazar"
-	_selection_box.visible = true
-	_apply_responsive_layout()
-
-
-## info: title, lines (una o varias unidades seleccionadas).
-func show_unit_selection(info: Dictionary) -> void:
-	_selected_instance_id = -1
-	_selected_worker_id = -1
-	_selected_creature_id = -1
-	_selected_enemy_id = -1
-	_hide_military_selection()
-	_selection_title.text = String(info.get("title", "Ejército"))
-	_selection_info.text = String(info.get("lines", ""))
-	_upgrade_button.visible = false
-	_repair_button.visible = false
-	_work_button.visible = false
-	_demolish_button.visible = false
-	_stop_button.visible = false
-	_hunt_button.visible = false
-	var interior: bool = bool(info.get("interior", false))
-	for order_id: Variant in _order_buttons.keys():
-		var button: Button = _order_buttons[order_id]
-		# Dentro solo Mantener (H); fuera, las cinco órdenes.
-		button.visible = not interior or order_id == &"hold"
-	_retreat_button.visible = interior
-	_exit_dungeon_button.visible = interior
-	_selection_box.visible = true
-	_apply_responsive_layout()
-
-
-## info: title, lines, enemy_id, can_attack.
-func show_enemy_selection(info: Dictionary) -> void:
-	_selected_enemy_id = int(info.get("enemy_id", -1))
-	_selected_instance_id = -1
-	_selected_worker_id = -1
-	_selected_creature_id = -1
-	_hide_military_selection()
-	_selection_title.text = String(info.get("title", "Enemigo"))
-	_selection_info.text = String(info.get("lines", ""))
-	_upgrade_button.visible = false
-	_repair_button.visible = false
-	_work_button.visible = false
-	_demolish_button.visible = false
-	_stop_button.visible = false
-	_hunt_button.visible = false
-	_attack_enemy_button.visible = bool(info.get("can_attack", false))
-	_selection_box.visible = true
-	_apply_responsive_layout()
-
-
-## HUD militar + oleada + jefe. wave_text vacío oculta el aviso;
-## boss_hp_max 0 oculta la barra de jefe.
-func update_military(military_pop: int, upkeep: int,
-		queue_total: int, military_starving: bool, wave_text: String,
-		boss_name: String, boss_hp: int, boss_hp_max: int,
-		boss_phase: int) -> void:
-	_military_label.text = "Ejército: %d pob. · manutención %d" % [
-		military_pop, upkeep]
-	if queue_total > 0:
-		_military_label.text += " · cola %d" % queue_total
-	if military_starving:
-		_military_label.text += " · ¡HAMBRE!"
-	_military_label.add_theme_color_override("font_color",
-			COLOR_BLOOD if military_starving
-			else Color(0.85, 0.66, 0.35))
-	_wave_label.text = wave_text
-	_wave_label.visible = wave_text != ""
-	if boss_hp_max > 0:
-		_boss_row.visible = true
-		_boss_label.text = "%s — fase %d · %d/%d" % [boss_name,
-				boss_phase, boss_hp, boss_hp_max]
-		_boss_bar.value = clampf(float(boss_hp) / float(boss_hp_max),
-				0.0, 1.0)
+func _actualizar_veneno(sim: CombatSim, delta: float) -> void:
+	# Contrato Fase 4: campo aún por cerrar; se aceptan varias formas.
+	var restante := 0.0
+	var veneno: Variant = sim.get("veneno_restante_s")
+	if veneno == null:
+		veneno = sim.get("veneno_restante")
+	if veneno != null:
+		restante = float(veneno)
+	elif sim.get("veneno_ticks") != null:
+		restante = float(sim.get("veneno_ticks")) / 60.0
+	elif sim.get("envenenado") == true:
+		restante = maxf(_veneno_t, 0.1)
+	_veneno_t = maxf(0.0, maxf(restante, _veneno_t - delta)
+		if restante <= 0.0 else restante)
+	_etiqueta_veneno.visible = _combate_visible and _veneno_t > 0.0
+	if _veneno_t > 0.0:
+		_etiqueta_veneno.text = "☠ VENENO %.0f s" % ceil(_veneno_t)
+		_etiqueta_veneno.modulate.a = 0.65 \
+			+ 0.35 * absf(sin(_tiempo * 6.0))
+		_flash_veneno.color.a = 0.10 + 0.05 * absf(sin(_tiempo * 6.0))
 	else:
-		_boss_row.visible = false
+		_flash_veneno.color.a = 0.0
 
 
-## Fase 8: objetivos de la región y paso actual del tutorial.
-## Textos vacíos ocultan cada fila (modo libre / tutorial hecho).
-func update_campaign(objectives_text: String,
-		tutorial_text: String) -> void:
-	_campaign_label.text = objectives_text
-	_campaign_label.visible = objectives_text != ""
-	_tutorial_label.text = tutorial_text
-	_tutorial_row.visible = tutorial_text != ""
+## En menú/elección/fin la barra no debe tapar la pantalla.
+func set_barra_jefe_permitida(permitida: bool) -> void:
+	_jefe_permitido = permitida
+	if not permitida and _jefe_panel != null:
+		_jefe_panel.visible = false
 
 
-func set_campaign_locked_buildings(locked: Array) -> void:
-	_campaign_locked_buildings = locked.duplicate()
-
-
-func clear_selection() -> void:
-	_selected_instance_id = -1
-	_selected_worker_id = -1
-	_selected_creature_id = -1
-	_selected_enemy_id = -1
-	_selected_dungeon_id = -1
-	_selected_dungeon_enemy_id = -1
-	_hide_military_selection()
-	_selection_box.visible = false
-	_apply_responsive_layout()
-
-
-## Nueva partida / sin sim: paneles a su estado inicial, sin emitir
-## señales (la escena principal resetea su propio estado).
-func reset_panels() -> void:
-	clear_selection()
-	_flag_mode_check.set_pressed_no_signal(false)
-	_auto_assign_check.set_pressed_no_signal(true)
-	for building_id: Variant in _build_buttons.keys():
-		var button: Button = _build_buttons[building_id]
-		button.set_pressed_no_signal(false)
-		button.disabled = true
-	_train_button.disabled = true
-	_train_button.text = "Entrenar trabajador\n%s" % cost_text(TRAIN_COST)
-	for resource: int in range(1, 7):
-		_resource_labels[resource].text = "%s: —" % RESOURCE_SHORT[resource]
-	_population_label.text = "Población: —"
-	_military_label.text = "Ejército: —"
-	_wave_label.text = ""
-	_wave_label.visible = false
-	_boss_row.visible = false
-	if _campaign_label != null:
-		_campaign_label.visible = false
-	if _tutorial_row != null:
-		_tutorial_row.visible = false
-	_campaign_locked_buildings = []
-	_kingdom_label.text = "Reino: —"
-	_phase5_signature = ""
-	_draft_discard_id = &""
-	_draft_options_cache = []
-	_hand_cache = []
-	_phase5_collapsed = false
-	if _phase5_panel != null:
-		_phase5_panel.visible = true
-		_phase5_toggle.text = "Cartas · Reliquias · Objetivos ▾"
-		_cards_section.visible = true
-		_relics_section.visible = true
-		_objectives_section.visible = true
-		_clear_box(_hand_box)
-		_clear_box(_draft_box)
-		_draft_box.visible = false
-		_clear_box(_relics_box)
-		_clear_box(_objectives_box)
-		_deck_label.text = "Mazo: —"
-		_modifiers_label.text = ""
-		_target_row.visible = false
-
-
-# --- Fase 5: panel derecho (cartas/reliquias/objetivos) ------------------
-# Panel con scroll propio: consume clics, controles FOCUS_NONE y
-# responsive (ver _apply_responsive_layout). La mano va arriba para
-# que siga visible; draft encima de la mano cuando está activo.
-
-func _build_phase5_panel(panel_style: StyleBoxFlat) -> void:
-	_phase5_toggle = Button.new()
-	_phase5_toggle.focus_mode = Control.FOCUS_NONE
-	_phase5_toggle.custom_minimum_size = Vector2(0, 40)
-	_phase5_toggle.add_theme_font_size_override("font_size", 14)
-	_phase5_toggle.text = "Cartas · Reliquias · Objetivos ▾"
-	_style_button(_phase5_toggle)
-	_phase5_toggle.set_anchors_preset(Control.PRESET_TOP_RIGHT)
-	_phase5_toggle.grow_horizontal = Control.GROW_DIRECTION_BEGIN
-	_phase5_toggle.offset_left = -324.0
-	_phase5_toggle.offset_right = -12.0
-	_phase5_toggle.offset_top = 116.0
-	_phase5_toggle.offset_bottom = 156.0
-	_phase5_toggle.pressed.connect(_on_phase5_toggle)
-	add_child(_phase5_toggle)
-
-	_phase5_panel = PanelContainer.new()
-	_phase5_panel.set_anchors_preset(Control.PRESET_TOP_RIGHT)
-	_phase5_panel.anchor_bottom = 1.0
-	_phase5_panel.grow_horizontal = Control.GROW_DIRECTION_BEGIN
-	_phase5_panel.offset_left = -324.0
-	_phase5_panel.offset_right = -12.0
-	_phase5_panel.offset_top = 160.0
-	# Sobre el minimapa (160 px + márgenes): nunca lo tapa.
-	_phase5_panel.offset_bottom = -184.0
-	_phase5_panel.mouse_filter = Control.MOUSE_FILTER_STOP
-	_phase5_panel.add_theme_stylebox_override("panel", panel_style)
-	add_child(_phase5_panel)
-
-	var scroll: ScrollContainer = ScrollContainer.new()
-	scroll.focus_mode = Control.FOCUS_NONE
-	scroll.mouse_filter = Control.MOUSE_FILTER_STOP
-	scroll.horizontal_scroll_mode = \
-			ScrollContainer.SCROLL_MODE_DISABLED
-	_phase5_panel.add_child(scroll)
-	var column: VBoxContainer = VBoxContainer.new()
-	column.add_theme_constant_override("separation", 6)
-	column.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	scroll.add_child(column)
-
-	var tabs: HFlowContainer = HFlowContainer.new()
-	tabs.add_theme_constant_override("h_separation", 6)
-	tabs.add_theme_constant_override("v_separation", 4)
-	column.add_child(tabs)
-	_make_button(tabs, "Cartas", func() -> void:
-			_cards_section.visible = not _cards_section.visible)
-	_make_button(tabs, "Reliquias", func() -> void:
-			_relics_section.visible = not _relics_section.visible)
-	_make_button(tabs, "Objetivos", func() -> void:
-			_objectives_section.visible = \
-					not _objectives_section.visible)
-
-	# Draft 1 de 3 (solo visible con draft activo).
-	_draft_box = VBoxContainer.new()
-	_draft_box.add_theme_constant_override("separation", 5)
-	column.add_child(_draft_box)
-	_draft_box.visible = false
-
-	_cards_section = VBoxContainer.new()
-	_cards_section.add_theme_constant_override("separation", 5)
-	column.add_child(_cards_section)
-	var cards_title: Label = _make_label(_cards_section,
-			"Mano de cartas", 16)
-	cards_title.tooltip_text = "Jugar o descartar roba una carta " \
-			+ "de reemplazo. Robar es libre si la mano no está llena."
-	_deck_label = _make_label(_cards_section, "Mazo: —", 13)
-	_modifiers_label = _make_label(_cards_section, "", 13)
-	_modifiers_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_modifiers_label.add_theme_color_override(
-			"font_color", Color(0.72, 0.62, 0.95))
-	_target_row = HBoxContainer.new()
-	_target_row.add_theme_constant_override("separation", 6)
-	_cards_section.add_child(_target_row)
-	_target_label = _make_label(_target_row, "", 13)
-	_target_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_target_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_make_button(_target_row, "Cancelar objetivo (Esc)",
-			func() -> void: card_target_cancelled.emit())
-	_target_row.visible = false
-	_hand_box = VBoxContainer.new()
-	_hand_box.add_theme_constant_override("separation", 6)
-	_cards_section.add_child(_hand_box)
-	_draw_button = _make_button(_cards_section, "Robar carta",
-			func() -> void: card_draw_requested.emit())
-
-	_relics_section = VBoxContainer.new()
-	_relics_section.add_theme_constant_override("separation", 5)
-	column.add_child(_relics_section)
-	_make_label(_relics_section, "Reliquias", 16)
-	_relics_box = VBoxContainer.new()
-	_relics_box.add_theme_constant_override("separation", 6)
-	_relics_section.add_child(_relics_box)
-
-	_objectives_section = VBoxContainer.new()
-	_objectives_section.add_theme_constant_override("separation", 5)
-	column.add_child(_objectives_section)
-	_make_label(_objectives_section, "Renombre y objetivos", 16)
-	_objectives_box = VBoxContainer.new()
-	_objectives_box.add_theme_constant_override("separation", 5)
-	_objectives_section.add_child(_objectives_box)
-
-
-func _on_phase5_toggle() -> void:
-	_phase5_collapsed = not _phase5_collapsed
-	_phase5_panel.visible = not _phase5_collapsed
-	_phase5_toggle.text = "Cartas · Reliquias · Objetivos %s" \
-			% ("▸" if _phase5_collapsed else "▾")
-
-
-func _clear_box(box: VBoxContainer) -> void:
-	if box == null:
+func _actualizar_jefe(sim: CombatSim) -> void:
+	if not _jefe_permitido:
+		_jefe_panel.visible = false
 		return
-	for child: Node in box.get_children():
-		box.remove_child(child)
-		child.queue_free()
+	var jefe: Variant = sim.get("jefe_actual")
+	if jefe is Dictionary and not (jefe as Dictionary).is_empty():
+		var datos: Dictionary = jefe
+		var vida_max := float(datos.get("vida_max", 0.0))
+		var vida := float(datos.get("vida", 0.0))
+		if vida_max > 0.0 and vida > 0.0:
+			_jefe_visible_forzado = true
+			_jefe_panel.visible = true
+			var fase := int(datos.get("fase", 1))
+			_jefe_nombre.text = "%s · Fase %d" % [
+				String(datos.get("nombre",
+					_nombre_enemigo(String(datos.get("id", "jefe"))))),
+				fase]
+			_jefe_barra.value = clampf(vida / vida_max, 0.0, 1.0)
+			return
+	if not _jefe_visible_forzado:
+		_jefe_panel.visible = false
+	elif jefe == null:
+		# Apareció por evento pero la lógica aún no expone jefe_actual:
+		# barra llena con nombre genérico hasta que muera o aparezca.
+		_jefe_panel.visible = true
+		if _jefe_nombre.text == "":
+			_jefe_nombre.text = "Jefe"
+		_jefe_barra.value = 1.0
 
 
-func _rarity_text(rarity: StringName) -> String:
-	match rarity:
-		&"rara":
-			return "Rara"
-		&"epica":
-			return "Épica"
-		_:
-			return "Común"
-
-
-func _rarity_color(rarity: StringName) -> Color:
-	match rarity:
-		&"rara":
-			return Color(0.45, 0.70, 0.95)
-		&"epica":
-			return Color(0.78, 0.52, 1.0)
-		_:
-			return Color(0.78, 0.76, 0.68)
-
-
-## Fila de carta: icono mapeado, nombre, rareza, coste exacto y
-## descripción exacta del catálogo (vía snapshot de game.gd).
-func _card_row(parent: Control, entry: Dictionary,
-		buttons: Array) -> void:
-	var box: VBoxContainer = VBoxContainer.new()
-	box.add_theme_constant_override("separation", 2)
-	parent.add_child(box)
-	var head: HBoxContainer = HBoxContainer.new()
-	head.add_theme_constant_override("separation", 8)
-	box.add_child(head)
-	var card_id: StringName = entry.get("card_id", &"")
-	var icon: TextureRect = TextureRect.new()
-	icon.custom_minimum_size = Vector2(46, 46)
-	icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	icon.texture = _icon_for_path(
-			String(CARD_ICON_PATHS.get(card_id, "")))
-	head.add_child(icon)
-	var title: Label = _make_label(head, "%s · %s\nCoste: %s" % [
-			String(entry.get("name", "")),
-			_rarity_text(entry.get("rarity", &"comun")),
-			String(entry.get("cost_text", ""))], 14)
-	title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	title.add_theme_color_override("font_color",
-			_rarity_color(entry.get("rarity", &"comun")))
-	var description: Label = _make_label(box,
-			String(entry.get("description", "")), 13)
-	description.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	if buttons.is_empty():
+func _unhandled_input(evento: InputEvent) -> void:
+	# Atajos 1-3 solo en la pantalla de elección.
+	if not _eleccion_panel.visible:
 		return
-	var row: HFlowContainer = HFlowContainer.new()
-	row.add_theme_constant_override("h_separation", 6)
-	row.add_theme_constant_override("v_separation", 4)
-	box.add_child(row)
-	for definition in buttons:
-		var label: String = String(definition[0])
-		var action: StringName = definition[1]
-		var button: Button = _make_button(row, label,
-				func() -> void:
-					if action == &"play":
-						card_play_requested.emit(card_id)
-					elif action == &"discard":
-						card_discard_requested.emit(card_id)
-					elif action == &"choose":
-						draft_choose_requested.emit(card_id,
-								_draft_discard_id))
-		if action == &"choose" and bool(entry.get("choose_disabled",
-				false)):
-			button.disabled = true
-			button.text = label + " (elige descarte)"
+	if evento is InputEventKey and evento.pressed \
+			and not evento.echo:
+		var tecla := (evento as InputEventKey).keycode
+		var indice := -1
+		match tecla:
+			KEY_1, KEY_KP_1:
+				indice = 0
+			KEY_2, KEY_KP_2:
+				indice = 1
+			KEY_3, KEY_KP_3:
+				indice = 2
+		if indice >= 0 and indice < _eleccion_botones.size():
+			(_eleccion_botones[indice] as Button).emit_signal("pressed")
+			get_viewport().set_input_as_handled()
 
 
-func _rebuild_hand(hand: Array) -> void:
-	_clear_box(_hand_box)
-	if hand.is_empty():
-		var empty: Label = _make_label(_hand_box,
-				"Mano vacía: roba una carta.", 13)
-		empty.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+func _input(evento: InputEvent) -> void:
+	if not _tactil_activo:
 		return
-	for entry: Dictionary in hand:
-		var play_label: String = "Jugar (objetivo…)" \
-				if bool(entry.get("needs_target", false)) else "Jugar"
-		_card_row(_hand_box, entry,
-				[[play_label, &"play"], ["Descartar", &"discard"]])
+	if evento is InputEventScreenTouch:
+		var toque := evento as InputEventScreenTouch
+		var rect := Rect2(_joy_base.global_position, _joy_base.size)
+		if toque.pressed and rect.has_point(toque.position) \
+				and _joy_id == -1:
+			_joy_id = toque.index
+			_joy_centro = rect.get_center()
+		elif not toque.pressed and toque.index == _joy_id:
+			_joy_id = -1
+			eje_tactil = Vector2.ZERO
+			_joy_boton.position = Vector2(48, 48)
+	elif evento is InputEventScreenDrag:
+		var arrastre := evento as InputEventScreenDrag
+		if arrastre.index == _joy_id:
+			var d := (arrastre.position - _joy_centro) / 60.0
+			eje_tactil = d.limit_length(1.0)
+			_joy_boton.position = Vector2(48, 48) + eje_tactil * 44.0
+		elif arrastre.position.x > get_viewport().get_visible_rect() \
+				.size.x * 0.4 and not _sobre_boton_tactil(
+					arrastre.position):
+			mirar_delta += arrastre.relative
 
 
-func _rebuild_draft(draft: Dictionary, hand: Array) -> void:
-	_clear_box(_draft_box)
-	if draft.is_empty():
-		_draft_box.visible = false
-		_draft_options_cache = []
+# ------------------------------------------------- pantallas Fase 5
+
+const EPISODIOS_UI: Array = [
+	[1, "La Catedral Hundida"],
+	[2, "Las Galerías del Velo"],
+	[3, "El Coro Ahogado"],
+	[4, "La Corona Interior"],
+]
+
+
+func _crear_campana() -> void:
+	_campana = _fondo_pantalla()
+	var panel := _panel()
+	_centrar(panel, 980.0, 712.0)
+	_campana.add_child(panel)
+	_campana_caja = VBoxContainer.new()
+	_campana_caja.add_theme_constant_override("separation", 6)
+	panel.add_child(_campana_caja)
+
+
+## perfil: dict de SaveManager (niveles_desbloqueados/completados,
+## secretos_encontrados, corona_desbloqueada). dificultad_actual
+## preseleccionada; Corona bloqueada si el perfil no la desbloqueó.
+func mostrar_campana(perfil: Dictionary,
+		dificultad_actual: String) -> void:
+	ocultar_pantallas()
+	_corona_desbloqueada = bool(
+		perfil.get("corona_desbloqueada", false))
+	_dificultad_campana = dificultad_actual
+	if _dificultad_campana == "corona" \
+			and not _corona_desbloqueada:
+		_dificultad_campana = "vigia"
+	for hijo in _campana_caja.get_children():
+		hijo.queue_free()
+	_campana_caja.add_child(_titulo("CAMPAÑA", 34))
+	_campana_caja.add_child(_texto(
+		"Elige episodio y nivel desbloqueado. Empezar un nivel "
+		+ "suelto entra con equipo de vigilia y tus reliquias "
+		+ "de campaña; la cadena completa conserva cartas "
+		+ "y estado entre niveles.", 14))
+	var fila_dif := HBoxContainer.new()
+	fila_dif.add_theme_constant_override("separation", 8)
+	fila_dif.alignment = BoxContainer.ALIGNMENT_CENTER
+	_campana_caja.add_child(fila_dif)
+	_botones_dificultad_campana = {}
+	var botones: Array = []
+	for entrada in DIFICULTADES:
+		var id: String = entrada[0]
+		var boton := _boton(String(entrada[1]), 50.0)
+		boton.custom_minimum_size = Vector2(150, 50)
+		boton.tooltip_text = String(entrada[2])
+		if id == "corona" and not _corona_desbloqueada:
+			boton.disabled = true
+			boton.text = "Corona 🔒"
+			boton.tooltip_text = "Termina la campaña en " \
+				+ "Verdugo para desbloquearla."
+		boton.pressed.connect(_on_dificultad_campana.bind(id))
+		fila_dif.add_child(boton)
+		_botones_dificultad_campana[id] = boton
+		botones.append(boton)
+	_marcar_dificultad(_botones_dificultad_campana,
+		_dificultad_campana)
+	var desbloqueados: Array = perfil.get(
+		"niveles_desbloqueados", ["e1m1"])
+	var completados: Array = perfil.get("niveles_completados", [])
+	var secretos: Array = perfil.get("secretos_encontrados", [])
+	for episodio_datos in EPISODIOS_UI:
+		var episodio: int = episodio_datos[0]
+		var cabecera := _titulo(
+			"Episodio %d — %s" % [episodio, episodio_datos[1]], 19)
+		cabecera.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+		_campana_caja.add_child(cabecera)
+		var fila := HBoxContainer.new()
+		fila.add_theme_constant_override("separation", 8)
+		fila.alignment = BoxContainer.ALIGNMENT_CENTER
+		_campana_caja.add_child(fila)
+		for indice in 5:
+			var id_nivel := "e%dm%d" % [episodio, indice + 1]
+			var etiqueta := "M%d" % (indice + 1)
+			if id_nivel in completados:
+				etiqueta += " ✓"
+			var boton_n := _boton(etiqueta, 50.0)
+			boton_n.custom_minimum_size = Vector2(104, 50)
+			boton_n.disabled = id_nivel not in desbloqueados
+			if boton_n.disabled:
+				boton_n.text = etiqueta + " 🔒"
+			boton_n.pressed.connect(_on_nivel_campana.bind(
+				episodio, indice, false))
+			fila.add_child(boton_n)
+			botones.append(boton_n)
+		var id_secreto := "e%dsecreto" % episodio
+		var boton_s := _boton("Secreto", 50.0)
+		boton_s.custom_minimum_size = Vector2(130, 50)
+		boton_s.disabled = id_secreto not in secretos
+		if boton_s.disabled:
+			boton_s.text = "Secreto 🔒"
+			boton_s.tooltip_text = "Encuentra la salida " \
+				+ "secreta del episodio para desbloquearlo."
+		elif id_secreto in completados:
+			boton_s.text = "Secreto ✓"
+		boton_s.pressed.connect(_on_nivel_campana.bind(
+			episodio, 1, true))
+		fila.add_child(boton_s)
+		botones.append(boton_s)
+	var boton_volver := _boton("Volver", 52.0)
+	boton_volver.pressed.connect(
+		func() -> void: volver_pantalla.emit())
+	_campana_caja.add_child(boton_volver)
+	botones.append(boton_volver)
+	_campana.visible = true
+	_animar_entrada(_campana)
+	_enfocar_primero(botones)
+
+
+func _on_dificultad_campana(id: String) -> void:
+	if id == "corona" and not _corona_desbloqueada:
 		return
-	_draft_box.visible = true
-	# Un draft nuevo nunca queda escondido tras el panel plegado.
-	if _phase5_collapsed:
-		_on_phase5_toggle()
-	var title: Label = _make_label(_draft_box,
-			"Elige 1 carta de 3 (%s)" \
-					% String(draft.get("source_text", "draft")), 16)
-	title.add_theme_color_override("font_color", COLOR_BLOOD)
-	title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	var hand_full: bool = hand.size() >= CardCatalog.HAND_LIMIT
-	if hand_full:
-		var note: Label = _make_label(_draft_box,
-				"Mano llena (%d/%d): elige primero qué carta "
-						% [hand.size(), CardCatalog.HAND_LIMIT]
-						+ "descartas para hacer hueco.", 13)
-		note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		for entry: Dictionary in hand:
-			var hand_id: StringName = entry.get("card_id", &"")
-			var chosen: bool = hand_id == _draft_discard_id
-			var button: Button = _make_button(_draft_box,
-					"%sDescartar: %s" % ["✓ " if chosen else "",
-							String(entry.get("name", ""))],
-					func() -> void:
-						_draft_discard_id = hand_id
-						_rebuild_draft(draft, hand))
-			button.toggle_mode = true
-			button.set_pressed_no_signal(chosen)
-	for entry: Dictionary in draft.get("options", []):
-		var option: Dictionary = entry.duplicate()
-		option["choose_disabled"] = hand_full \
-				and _draft_discard_id == &""
-		_card_row(_draft_box, option, [["Elegir esta", &"choose"]])
+	_dificultad_campana = id
+	_marcar_dificultad(_botones_dificultad_campana, id)
 
 
-func _rebuild_relics(relics: Array) -> void:
-	_clear_box(_relics_box)
-	if relics.is_empty():
-		var empty: Label = _make_label(_relics_box,
-				"Sin reliquias: derrota a un guardián de mazmorra "
-						+ "o a Vorath.", 13)
-		empty.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+func _on_nivel_campana(episodio: int, indice: int,
+		secreto: bool) -> void:
+	if not _campana.visible:
 		return
-	for entry: Dictionary in relics:
-		var head: HBoxContainer = HBoxContainer.new()
-		head.add_theme_constant_override("separation", 8)
-		_relics_box.add_child(head)
-		var icon: TextureRect = TextureRect.new()
-		icon.custom_minimum_size = Vector2(42, 42)
-		icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-		icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-		icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		icon.texture = _icon_for_path(String(RELIC_ICON_PATHS.get(
-				entry.get("relic_id", &""), "")))
-		head.add_child(icon)
-		var text: Label = _make_label(head, "%s\n%s" % [
-				String(entry.get("name", "")),
-				String(entry.get("description", ""))], 13)
-		text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		text.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_campana.visible = false
+	nivel_elegido.emit(episodio, indice, secreto,
+		_dificultad_campana)
 
 
-func _rebuild_objectives(info: Dictionary) -> void:
-	_clear_box(_objectives_box)
-	var head: Label = _make_label(_objectives_box,
-			String(info.get("kingdom_text", "")), 14)
-	head.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	head.add_theme_color_override("font_color",
-			Color(0.72, 0.62, 0.95))
-	for entry: Dictionary in info.get("objectives", []):
-		var completed: bool = bool(entry.get("completed", false))
-		var text: Label = _make_label(_objectives_box,
-				"%s %s (%d/%d)\n%s\nRecompensa: %s" % [
-						"✓" if completed else "○",
-						String(entry.get("name", "")),
-						int(entry.get("progress", 0)),
-						int(entry.get("target", 0)),
-						String(entry.get("description", "")),
-						String(entry.get("reward_text", ""))], 13)
-		text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		text.add_theme_color_override("font_color",
-				Color(0.55, 0.85, 0.50) if completed else COLOR_BONE)
+func _crear_ranuras() -> void:
+	_ranuras = _fondo_pantalla()
+	var panel := _panel()
+	_centrar(panel, 800.0, 680.0)
+	_ranuras.add_child(panel)
+	_ranuras_caja = VBoxContainer.new()
+	_ranuras_caja.add_theme_constant_override("separation", 10)
+	panel.add_child(_ranuras_caja)
 
 
-## Snapshot Fase 5 de game.gd. Reconstruye solo si cambia la
-## estructura (mano/draft/reliquias/objetivos); textos volátiles
-## (mazo, modificadores con tiempo, objetivo) se actualizan siempre
-## sin recrear controles bajo el cursor.
-func update_phase5(info: Dictionary) -> void:
-	_kingdom_label.text = String(info.get("kingdom_short", "Reino: —"))
-	_deck_label.text = "Mazo: %d · descarte: %d · mano: %d/%d" % [
-			int(info.get("deck_count", 0)),
-			int(info.get("discard_count", 0)),
-			(info.get("hand", []) as Array).size(),
-			CardCatalog.HAND_LIMIT]
-	var modifiers: String = String(info.get("modifiers_text", ""))
-	_modifiers_label.text = modifiers
-	_modifiers_label.visible = modifiers != ""
-	var target_name: String = String(info.get("target_card_name", ""))
-	_target_row.visible = target_name != ""
-	if target_name != "":
-		_target_label.text = "Objetivo de %s: clic en una casilla " \
-				% target_name + "del mapa exterior (Esc cancela)."
-	var draw_reason: String = String(info.get("draw_reason", ""))
-	_draw_button.disabled = draw_reason != ""
-	_draw_button.text = "Robar carta" if draw_reason == "" \
-			else "Robar carta (%s)" % draw_reason
-	var signature: String = String(info.get("signature", ""))
-	if signature == _phase5_signature:
+## modo: "guardar" | "cargar". ranuras: salida de
+## SaveManager.listar_ranuras() ya formateada por main como
+## [{ranura, titulo, detalle, puede_cargar, puede_borrar}].
+func mostrar_ranuras(modo: String, ranuras: Array) -> void:
+	ocultar_pantallas()
+	_ranuras_modo = modo
+	for hijo in _ranuras_caja.get_children():
+		hijo.queue_free()
+	_ranuras_titulo = _titulo(
+		"GUARDAR PARTIDA" if modo == "guardar"
+		else "CARGAR PARTIDA", 32)
+	_ranuras_caja.add_child(_ranuras_titulo)
+	var botones: Array = []
+	for datos in ranuras:
+		var ranura := String(datos["ranura"])
+		_ranuras_caja.add_child(_texto(
+			"%s\n%s" % [datos["titulo"], datos["detalle"]], 15))
+		var fila := HBoxContainer.new()
+		fila.add_theme_constant_override("separation", 8)
+		fila.alignment = BoxContainer.ALIGNMENT_CENTER
+		_ranuras_caja.add_child(fila)
+		if modo == "guardar" and ranura != "autoguardado":
+			var boton_g := _boton("Guardar aquí", 50.0)
+			boton_g.custom_minimum_size = Vector2(200, 50)
+			boton_g.pressed.connect(
+				func() -> void: guardar_en.emit(ranura))
+			fila.add_child(boton_g)
+			botones.append(boton_g)
+		var boton_c := _boton("Cargar", 50.0)
+		boton_c.custom_minimum_size = Vector2(160, 50)
+		boton_c.disabled = not bool(datos["puede_cargar"])
+		boton_c.pressed.connect(
+			func() -> void: cargar_de.emit(ranura))
+		fila.add_child(boton_c)
+		botones.append(boton_c)
+		if ranura != "autoguardado":
+			var boton_b := _boton("Borrar", 50.0)
+			boton_b.custom_minimum_size = Vector2(140, 50)
+			boton_b.disabled = not bool(datos["puede_borrar"])
+			boton_b.pressed.connect(_on_borrar_ranura.bind(
+				ranura, boton_b))
+			fila.add_child(boton_b)
+			botones.append(boton_b)
+	var boton_volver := _boton("Volver", 52.0)
+	boton_volver.pressed.connect(
+		func() -> void: volver_pantalla.emit())
+	_ranuras_caja.add_child(boton_volver)
+	botones.append(boton_volver)
+	_ranuras.visible = true
+	_animar_entrada(_ranuras)
+	_enfocar_primero(botones)
+
+
+## Borrado con doble clic de confirmación en el propio botón.
+func _on_borrar_ranura(ranura: String, boton: Button) -> void:
+	if boton.text != "¿Seguro? Borrar":
+		boton.text = "¿Seguro? Borrar"
 		return
-	var draft: Dictionary = info.get("draft", {})
-	var options: Array = draft.get("options", [])
-	var options_key: String = ""
-	for entry: Dictionary in options:
-		options_key += String(entry.get("card_id", "")) + ","
-	var cached_key: String = ""
-	for entry: Dictionary in _draft_options_cache:
-		cached_key += String(entry.get("card_id", "")) + ","
-	if options_key != cached_key:
-		_draft_discard_id = &""
-	if _draft_discard_id != &"":
-		var discard_still_in_hand: bool = false
-		for entry: Dictionary in info.get("hand", []):
-			if entry.get("card_id", &"") == _draft_discard_id:
-				discard_still_in_hand = true
-				break
-		if not discard_still_in_hand:
-			_draft_discard_id = &""
-	_phase5_signature = signature
-	_hand_cache = info.get("hand", [])
-	_draft_options_cache = options
-	_rebuild_hand(_hand_cache)
-	_rebuild_draft(draft, _hand_cache)
-	_rebuild_relics(info.get("relics", []))
-	_rebuild_objectives(info)
+	borrar_de.emit(ranura)
 
 
-## Barra del guardián visible (reutiliza la fila de jefe; game.gd
-## la llama tras update_military solo si el guardián se ve).
-func update_guardian(guardian_name: String, hp: int, hp_max: int,
-		phase: int) -> void:
-	if hp_max <= 0:
-		return
-	_boss_row.visible = true
-	_boss_label.text = "%s — fase %d · %d/%d" % [
-			guardian_name, phase, hp, hp_max]
-	_boss_bar.value = clampf(float(hp) / float(hp_max), 0.0, 1.0)
+func _crear_opciones() -> void:
+	_opciones = _fondo_pantalla()
+	var panel := _panel()
+	_centrar(panel, 760.0, 712.0)
+	_opciones.add_child(panel)
+	_opciones_caja = VBoxContainer.new()
+	_opciones_caja.add_theme_constant_override("separation", 5)
+	panel.add_child(_opciones_caja)
 
 
-## info: title, lines, dungeon_id, can_enter, enter_label. Sin
-## unidades válidas no hay botón muerto: can_enter false lo oculta
-## y el motivo exacto va en lines (lo prepara game.gd).
-func show_dungeon_selection(info: Dictionary) -> void:
-	_selected_dungeon_id = int(info.get("dungeon_id", -1))
-	_selected_instance_id = -1
-	_selected_worker_id = -1
-	_selected_creature_id = -1
-	_selected_enemy_id = -1
-	_selected_dungeon_enemy_id = -1
-	_hide_military_selection()
-	_selection_title.text = String(info.get("title", "Mazmorra"))
-	_selection_info.text = String(info.get("lines", ""))
-	_upgrade_button.visible = false
-	_repair_button.visible = false
-	_work_button.visible = false
-	_demolish_button.visible = false
-	_stop_button.visible = false
-	_hunt_button.visible = false
-	_enter_dungeon_button.visible = bool(info.get("can_enter", false))
-	_enter_dungeon_button.text = String(info.get("enter_label",
-			"Entrar en la mazmorra"))
-	_selection_box.visible = true
-	_apply_responsive_layout()
+## ajustes: dict de SaveManager (claves volumen_*, sensibilidad_
+## raton, invertir_y, bobbing, silencio_general, escala_ui,
+## calidad). Cada cambio emite ajuste_cambiado al instante.
+func mostrar_opciones(ajustes: Dictionary) -> void:
+	ocultar_pantallas()
+	for hijo in _opciones_caja.get_children():
+		hijo.queue_free()
+	_opciones_caja.add_child(_titulo("OPCIONES", 32))
+	var botones: Array = []
+	var deslizantes: Array = [
+		["volumen_musica", "Música", 0.0, 1.0],
+		["volumen_efectos", "Efectos", 0.0, 1.0],
+		["volumen_ambiente", "Ambiente", 0.0, 1.0],
+		["volumen_interfaz", "Interfaz", 0.0, 1.0],
+		["sensibilidad_raton", "Sensibilidad del ratón", 0.1, 3.0],
+		["sacudida_camara", "Sacudida de cámara", 0.0, 1.0],
+		["escala_ui", "Escala de interfaz", 0.75, 1.5],
+	]
+	for spec in deslizantes:
+		var clave: String = spec[0]
+		var fila := HBoxContainer.new()
+		fila.add_theme_constant_override("separation", 10)
+		_opciones_caja.add_child(fila)
+		var etiqueta := _texto(String(spec[1]), 16)
+		etiqueta.custom_minimum_size = Vector2(220, 28)
+		etiqueta.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+		fila.add_child(etiqueta)
+		var deslizador := HSlider.new()
+		deslizador.min_value = float(spec[2])
+		deslizador.max_value = float(spec[3])
+		deslizador.step = 0.05
+		deslizador.value = float(ajustes.get(clave, spec[2]))
+		deslizador.custom_minimum_size = Vector2(260, 28)
+		for nombre_estilo in ["slider", "grabber_area",
+				"grabber_area_highlight"]:
+			var pista := StyleBoxFlat.new()
+			pista.bg_color = Color(0.55, 0.22, 0.06, 0.95) \
+				if nombre_estilo != "slider" \
+				else Color(0.10, 0.08, 0.09, 0.92)
+			pista.border_color = Color(1.0, 0.58, 0.22) \
+				if nombre_estilo != "slider" \
+				else Color(0.45, 0.34, 0.18)
+			pista.set_border_width_all(1)
+			pista.set_corner_radius_all(3)
+			pista.content_margin_top = 3.0
+			pista.content_margin_bottom = 3.0
+			deslizador.add_theme_stylebox_override(
+				nombre_estilo, pista)
+		deslizador.value_changed.connect(
+			func(valor: float) -> void:
+				ajuste_cambiado.emit(clave, valor))
+		fila.add_child(deslizador)
+		botones.append(deslizador)
+	var interruptores: Array = [
+		["silencio_general", "Silencio general"],
+		["invertir_y", "Invertir eje Y"],
+		["bobbing", "Balanceo de cámara y arma"],
+	]
+	for spec in interruptores:
+		var clave: String = spec[0]
+		var interruptor := CheckBox.new()
+		interruptor.text = String(spec[1])
+		interruptor.button_pressed = bool(ajustes.get(clave, false))
+		interruptor.custom_minimum_size = Vector2(0, 32)
+		if _fuente_display != null:
+			interruptor.add_theme_font_override(
+				"font", _fuente_display)
+		interruptor.add_theme_font_size_override("font_size", 17)
+		interruptor.add_theme_constant_override("h_separation", 14)
+		interruptor.add_theme_color_override("font_color",
+			Color(0.92, 0.84, 0.66))
+		interruptor.add_theme_color_override("font_hover_color",
+			Color(1.0, 0.93, 0.74))
+		interruptor.add_theme_color_override("font_focus_color",
+			Color(1.0, 0.93, 0.74))
+		interruptor.add_theme_stylebox_override("normal",
+			_estilo_boton(Color(0.07, 0.06, 0.08, 0.82),
+				Color(0.62, 0.47, 0.22)))
+		interruptor.add_theme_stylebox_override("hover",
+			_estilo_boton(Color(0.20, 0.10, 0.05, 0.92),
+				Color(1.0, 0.58, 0.22), 6))
+		interruptor.add_theme_stylebox_override("focus",
+			_estilo_boton(Color(0.16, 0.09, 0.05, 0.92),
+				Color(1.0, 0.72, 0.30), 6))
+		interruptor.toggled.connect(
+			func(activo: bool) -> void:
+				ajuste_cambiado.emit(clave, activo))
+		_opciones_caja.add_child(interruptor)
+		botones.append(interruptor)
+	var fila_calidad := HBoxContainer.new()
+	fila_calidad.add_theme_constant_override("separation", 10)
+	_opciones_caja.add_child(fila_calidad)
+	var etiqueta_c := _texto("Calidad", 16)
+	etiqueta_c.custom_minimum_size = Vector2(240, 44)
+	etiqueta_c.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	fila_calidad.add_child(etiqueta_c)
+	var selector := OptionButton.new()
+	selector.custom_minimum_size = Vector2(220, 48)
+	if _fuente_display != null:
+		selector.add_theme_font_override("font", _fuente_display)
+	selector.add_theme_font_size_override("font_size", 18)
+	selector.add_theme_color_override("font_color",
+		Color(0.92, 0.84, 0.66))
+	selector.add_theme_color_override("font_hover_color",
+		Color(1.0, 0.93, 0.74))
+	selector.add_theme_color_override("font_focus_color",
+		Color(1.0, 0.93, 0.74))
+	selector.add_theme_stylebox_override("normal",
+		_estilo_boton(Color(0.07, 0.06, 0.08, 0.88),
+			Color(0.62, 0.47, 0.22)))
+	selector.add_theme_stylebox_override("hover",
+		_estilo_boton(Color(0.20, 0.10, 0.05, 0.92),
+			Color(1.0, 0.58, 0.22), 6))
+	selector.add_theme_stylebox_override("focus",
+		_estilo_boton(Color(0.16, 0.09, 0.05, 0.92),
+			Color(1.0, 0.72, 0.30), 6))
+	var calidades: Array[String] = ["baja", "media", "alta", "ultra"]
+	for i in calidades.size():
+		selector.add_item(calidades[i].capitalize(), i)
+	selector.selected = maxi(0, calidades.find(
+		String(ajustes.get("calidad", "alta"))))
+	selector.item_selected.connect(
+		func(indice: int) -> void:
+			ajuste_cambiado.emit("calidad", calidades[indice]))
+	fila_calidad.add_child(selector)
+	botones.append(selector)
+	var boton_volver := _boton("Volver", 52.0)
+	boton_volver.pressed.connect(
+		func() -> void: volver_pantalla.emit())
+	_opciones_caja.add_child(boton_volver)
+	botones.append(boton_volver)
+	_opciones.visible = true
+	_animar_entrada(_opciones)
+	_enfocar_primero(botones)
 
 
-## info: title, lines, enemy_id, can_attack (enemigo interior
-## visible; con expedición seleccionada el clic ya ataca).
-func show_dungeon_enemy_selection(info: Dictionary) -> void:
-	_selected_dungeon_enemy_id = int(info.get("enemy_id", -1))
-	_selected_instance_id = -1
-	_selected_worker_id = -1
-	_selected_creature_id = -1
-	_selected_enemy_id = -1
-	_selected_dungeon_id = -1
-	_hide_military_selection()
-	_selection_title.text = String(info.get("title", "Enemigo"))
-	_selection_info.text = String(info.get("lines", ""))
-	_upgrade_button.visible = false
-	_repair_button.visible = false
-	_work_button.visible = false
-	_demolish_button.visible = false
-	_stop_button.visible = false
-	_hunt_button.visible = false
-	_attack_dungeon_enemy_button.visible = bool(
-			info.get("can_attack", false))
-	_selection_box.visible = true
-	_apply_responsive_layout()
+func _crear_creditos() -> void:
+	_creditos = _fondo_pantalla()
+	var panel := _panel()
+	_centrar(panel, 720.0, 660.0)
+	_creditos.add_child(panel)
+	var caja := VBoxContainer.new()
+	caja.add_theme_constant_override("separation", 10)
+	panel.add_child(caja)
+	caja.add_child(_emblema(96.0))
+	caja.add_child(_titulo("CRÉDITOS", 32))
+	caja.add_child(_separador())
+	caja.add_child(_texto(
+		"VELO DE CENIZA\n\n"
+		+ "FPS oscuro original en Godot 4.\n\n"
+		+ "Motor por sectores, alerta por sonido y máquinas "
+		+ "de estados estudiados del código fuente de Doom "
+		+ "(id Software, GPL): técnicas, no código ni assets. "
+		+ "Código, arte, niveles y audio 100 % originales.\n\n"
+		+ "El último Vigía de la catedral-fortaleza eres tú.\n"
+		+ "La ceniza no perdona. La vigilia tampoco.", 16))
+	var boton_volver := _boton("Volver", 52.0)
+	boton_volver.pressed.connect(
+		func() -> void: volver_pantalla.emit())
+	caja.add_child(boton_volver)
+	_creditos.set_meta("boton_volver", boton_volver)
+
+
+func mostrar_creditos() -> void:
+	ocultar_pantallas()
+	_creditos.visible = true
+	_animar_entrada(_creditos)
+	_enfocar_primero([_creditos.get_meta("boton_volver")])
+
+
+## Fin de campaña (Fase 5): reutiliza la pantalla de fin con
+## acciones de campaña.
+func mostrar_fin_campana(titulo: String, detalle: String) -> void:
+	mostrar_fin(titulo, detalle, [
+		["campana", "Selector de campaña"],
+		["episodio", "Jugar el episodio otra vez"],
+		["menu", "Menú principal"],
+		["arena", "Arena de combate"],
+		["salir", "Salir"],
+	])
